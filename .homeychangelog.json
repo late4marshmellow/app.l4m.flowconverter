@@ -4,5 +4,8 @@
   },
   "1.0.1": {
     "en": "Security Audit with AI - to avoid API key leak"
+  },
+  "1.1.0": {
+    "en": "Token encryption"
   }
 }
