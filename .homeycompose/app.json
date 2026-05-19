@@ -6,7 +6,7 @@
   "description": {
     "en": "Fixes broken flow references after re-pairing or replacing Homey devices."
   },
-  "version": "1.0.1",
+  "version": "1.1.0",
   "sdk": 3,
   "platforms": [
     "local"
@@ -39,39 +39,48 @@
   "api": {
     "getDevices": {
       "method": "GET",
-      "path": "/devices/"
+      "path": "/devices/",
+      "role": "owner"
     },
     "runConverter": {
       "method": "POST",
-      "path": "/run/"
+      "path": "/run/",
+      "role": "owner"
     },
     "getOrphanedDevices": {
       "method": "GET",
-      "path": "/orphaned-devices/"
+      "path": "/orphaned-devices/",
+      "role": "owner"
     },
     "getFlowList": {
       "method": "GET",
-      "path": "/flow-list/"
+      "path": "/flow-list/",
+      "role": "owner"
     },
     "getFlowListNoSlash": {
       "method": "GET",
-      "path": "/flow-list"
+      "path": "/flow-list",
+      "role": "owner"
     },
     "getCapabilityList": {
       "method": "GET",
-      "path": "/capability-list/"
+      "path": "/capability-list/",
+      "role": "owner"
     },
     "getCapabilityListNoSlash": {
       "method": "GET",
-      "path": "/capability-list"
+      "path": "/capability-list",
+      "role": "owner"
     },
     "getCapabilityDebug": {
       "method": "GET",
-      "path": "/capability-debug/"
+      "path": "/capability-debug/",
+      "role": "owner"
     },
     "getCapabilityDebugNoSlash": {
       "method": "GET",
-      "path": "/capability-debug"
+      "path": "/capability-debug",
+      "role": "owner"
     }
   },
   "brandColor": "#2f2f2f",
@@ -92,6 +101,13 @@
   },
   "source": "https://github.com/late4marshmellow/app.l4m.flowconverter",
   "homepage": "https://github.com/late4marshmellow/app.l4m.flowconverter",
+  "contributing": {
+    "donate": {
+      "paypal": {
+        "username": "alejandronu"
+      }
+    }
+  },
   "support": "mailto:late4marshmellow@tuta.io",
   "bugs": {
     "url": "https://github.com/late4marshmellow/app.l4m.flowconverter/issues"
