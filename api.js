@@ -245,7 +245,7 @@ module.exports = {
       const oldId = query && query.oldId ? String(query.oldId).toLowerCase().trim() : '';
       const newId = query && query.newId ? String(query.newId).toLowerCase().trim() : '';
 
-      if (!oldId || !newId) {
+      if (!oldId) {
         return [];
       }
 
@@ -257,12 +257,10 @@ module.exports = {
         ]);
 
         const capabilityMap = buildDeviceCapabilityMap(devicesObj || {});
-        const newCaps = capabilityMap.get(newId);
-        if (!newCaps) {
-          return [];
-        }
-
-        const out = new Set();
+        const oldCaps = capabilityMap.get(oldId) || new Set();
+        const newCaps = capabilityMap.get(newId) || new Set();
+        const out = new Set(oldCaps);
+        const tokenMeta = new Map();
         const sources = [
           ...Object.values(flowsRaw || {}),
           ...Object.values(advancedRaw || {}),
@@ -275,10 +273,13 @@ module.exports = {
               continue;
             }
             const { capability } = token;
-            const capabilityNorm = String(capability || '').toLowerCase();
-            const targetHasCapability = newCaps.has(capabilityNorm);
-            if (targetHasCapability) {
-              out.add(capability);
+            if (capability) {
+              const capabilityNorm = String(capability).toLowerCase();
+              out.add(capabilityNorm);
+              const next = tokenMeta.get(capabilityNorm) || { inTokens: false, sourceBroken: false };
+              next.inTokens = true;
+              next.sourceBroken = next.sourceBroken || !oldCaps.has(capabilityNorm);
+              tokenMeta.set(capabilityNorm, next);
             }
           }
         }
@@ -287,12 +288,23 @@ module.exports = {
         if (q) {
           capabilities = capabilities.filter(c => c.toLowerCase().includes(q));
         }
-        return capabilities.slice(0, limit).map(capability => ({ id: capability, name: capability }));
+        return capabilities.slice(0, limit).map(capability => {
+          const capabilityNorm = String(capability || '').toLowerCase();
+          const meta = tokenMeta.get(capabilityNorm) || { inTokens: false, sourceBroken: false };
+          const convertible = newCaps.has(capabilityNorm);
+          return {
+            id: capabilityNorm,
+            name: capabilityNorm,
+            convertible,
+            inTokens: !!meta.inTokens,
+            sourceBroken: !!meta.sourceBroken,
+          };
+        });
       });
 
       return result;
     } catch (err) {
-      throw new Error(`Failed to fetch convertible capabilities: ${safeErrorMessage(err)}`);
+      throw new Error(`Failed to fetch old-device token capabilities: ${safeErrorMessage(err)}`);
     }
   },
 

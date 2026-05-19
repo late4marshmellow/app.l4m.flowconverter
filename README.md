@@ -14,7 +14,7 @@ It is designed for the common repair cases after replacing a device, re-pairing 
 - Block accidental same-ID conversions
 - Block class-mismatch conversions by default, with an override when you intentionally want it
 - Scope a run to selected flows only
-- In broken-variable mode, limit changes to selected capabilities only
+- In advanced targeting, limit changes to selected old-device token capabilities
 - Show detailed result output, including affected flows and converted variable-token counts
 
 ## Repair Modes
@@ -28,7 +28,7 @@ The app currently supports three repair modes:
    Only touches cards that Homey currently treats as unavailable.
 
 3. `Broken variables only`
-   Only repairs broken variable droptokens in the format `homey:device:<id>|<capability>` and only when the new device supports that capability.
+   Only repairs broken variable droptokens in the format `homey:device:<id>|<capability>`.
 
 ## API Key Requirement
 
@@ -67,7 +67,7 @@ In the Homey Web App:
 `Enable advanced targeting` reveals two extra filters:
 
 - `Flows`: limit the run to selected flows only
-- `Capabilities`: in `Broken variables only` mode, limit repairs to specific convertible capabilities
+- `Capabilities`: shows a full capability list for the selected old device ID, with a switch to show only not-working capabilities; entries unsupported by the new device are visible but not selectable
 
 These lists are loaded only when advanced targeting is enabled.
 

@@ -439,7 +439,8 @@ async function runFlowConverter({
   const capabilityFilters = Array.isArray(providedCapabilityFilters) && providedCapabilityFilters.length
     ? providedCapabilityFilters.map(f => String(f).trim()).filter(Boolean)
     : [];
-  const capabilityFilterSet = capabilityFilters.length ? new Set(capabilityFilters) : null;
+  const requestedCapabilityFilterSet = capabilityFilters.length ? new Set(capabilityFilters) : null;
+  const capabilityFilterSet = brokenVariablesOnly ? requestedCapabilityFilterSet : null;
   const capabilityFiltered = !!(capabilityFilterSet && capabilityFilterSet.size);
   const classMismatchAllowed = !!allowClassMismatch;
   const flowScope = flowIds.length ? new Set(flowIds) : null;
@@ -580,7 +581,7 @@ async function runFlowConverter({
     for (let i = 0; i < oldIds.length; i++) {
       const oldId = oldIds[i];
       const newId = newIds[i] || newIds[0];
-      const selectiveMode = unavailableOnly || brokenVariablesOnly || capabilityFiltered;
+      const selectiveMode = unavailableOnly || brokenVariablesOnly;
       const { result, changed, replacements, variableTokenReplacements } = selectiveMode
         ? replaceInFlowCardsSelective(updatedFlow, oldId, newId, {
           onlyUnavailableCards: unavailableOnly,
@@ -691,7 +692,7 @@ async function runFlowConverter({
     for (let i = 0; i < oldIds.length; i++) {
       const oldId = oldIds[i];
       const newId = newIds[i] || newIds[0];
-      const selectiveMode = unavailableOnly || brokenVariablesOnly || capabilityFiltered;
+      const selectiveMode = unavailableOnly || brokenVariablesOnly;
       const { result, changed, replacements, variableTokenReplacements } = selectiveMode
         ? replaceInAdvancedCardsSelective(updated.cards, oldId, newId, {
           onlyUnavailableCards: unavailableOnly,
@@ -736,7 +737,8 @@ async function runFlowConverter({
     softRun: !!softRun,
     scopedToFlowIds: flowIds,
     repairMode: mode,
-    capabilityFilters,
+    capabilityFilters: brokenVariablesOnly ? capabilityFilters : [],
+    capabilityFiltersIgnoredForMode: !brokenVariablesOnly && capabilityFilters.length > 0,
     onlyUnavailableCards: unavailableOnly,
     onlyBrokenVariables: brokenVariablesOnly,
     totalVariableTokenReplacements,

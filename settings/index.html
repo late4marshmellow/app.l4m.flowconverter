@@ -42,6 +42,9 @@
     .multi-item:last-child{border-bottom:0}
     .multi-item input{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:auto;margin:0;flex:0 0 auto}
     .multi-item span{display:block;font-size:12px;color:#2d4d3c;line-height:1.3}
+    .multi-item.disabled{background:#f8fbf9;cursor:not-allowed}
+    .multi-item.disabled span{color:#7a8f82}
+    .multi-item-note{margin-top:2px;font-size:11px;color:#9a7a1f}
     .multi-empty{padding:10px;color:#7a8f82;font-size:12px}
     .option-row{display:block;margin-top:10px;cursor:pointer}
     .option-row .option-copy{display:block;min-width:0}
@@ -208,8 +211,17 @@
       <details class="panel compact">
         <summary class="panel-summary">Capability targeting</summary>
         <div style="margin-top:10px">
-          <label for="capabilitySearch" style="color:#547365">Find convertible capabilities</label>
+          <label for="capabilitySearch" style="color:#547365">Find old-device token capabilities</label>
           <input id="capabilitySearch" placeholder="Search capability ID" />
+          <label class="option-row" for="capabilityOnlyBroken" style="margin-top:6px">
+            <div class="option-copy">
+              <div class="option-head">
+                <input id="capabilityOnlyBroken" class="toggle-switch" type="checkbox" />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span class="option-title">Show only not working capabilities</span>
+              </div>
+            </div>
+          </label>
           <div class="multi-actions">
             <button type="button" id="capabilitySelectAllBtn" class="mini-btn">Select all shown</button>
             <button type="button" id="capabilityClearBtn" class="mini-btn">Clear all selected</button>
@@ -217,7 +229,7 @@
           </div>
           <div id="capabilitySelect" class="multi-list"></div>
           <div style="margin-top:4px;color:#7a8f82;font-size:12px">
-            Capabilities shown here are valid, convertible tokens for the selected old/new devices.
+            Full list shows all capabilities found for the selected old device ID. Enable "Show only not working capabilities" to focus on broken variable-token capabilities. Entries not supported by the selected new device are shown but disabled.
           </div>
         </div>
       </details>
@@ -319,7 +331,12 @@
 
     function populateSelect(sel, devices) {
       sel.innerHTML = '';
-      devices.forEach(d => {
+      const sorted = (devices || []).slice().sort((a, b) => {
+        const aName = String((a && a.name) || (a && a.id) || '').toLowerCase();
+        const bName = String((b && b.name) || (b && b.id) || '').toLowerCase();
+        return aName.localeCompare(bName);
+      });
+      sorted.forEach(d => {
         const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; sel.appendChild(o);
       });
     }
@@ -345,14 +362,29 @@
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.value = item.id;
-        cb.checked = current.has(item.id);
+        const disabled = !!item.disabled;
+        cb.disabled = disabled;
+        if (disabled) {
+          row.classList.add('disabled');
+          current.delete(item.id);
+        }
+        cb.checked = !disabled && current.has(item.id);
 
         const text = document.createElement('span');
         text.textContent = item.label || item.name || item.id;
 
         row.appendChild(cb);
         row.appendChild(text);
+        if (item.note) {
+          const note = document.createElement('div');
+          note.className = 'multi-item-note';
+          note.textContent = item.note;
+          row.appendChild(note);
+        }
         row.addEventListener('click', (event) => {
+          if (cb.disabled) {
+            return;
+          }
           if (event.target !== cb) {
             cb.checked = !cb.checked;
             if (cb.checked) current.add(cb.value);
@@ -361,6 +393,9 @@
           }
         });
         cb.addEventListener('change', () => {
+          if (cb.disabled) {
+            return;
+          }
           if (cb.checked) current.add(cb.value);
           else current.delete(cb.value);
           updateSelectedCount(sel.id);
@@ -395,6 +430,10 @@
       const selectedSet = getSelectionSet(selectId);
       if (!sel) return;
       sel.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        if (cb.disabled) {
+          selectedSet.delete(cb.value);
+          return;
+        }
         cb.checked = !!selected;
         if (cb.value) {
           if (selected) selectedSet.add(cb.value);
@@ -566,6 +605,7 @@
       const { oldId, newId } = getSelectedIds();
       const oldNorm = normalizeId(oldId);
       const newNorm = normalizeId(newId);
+      const onlyNotWorking = !!document.getElementById('capabilityOnlyBroken').checked;
       const capabilitySel = document.getElementById('capabilitySelect');
       if (!oldNorm || !newNorm || oldNorm === newNorm) {
         capabilitySel.innerHTML = '';
@@ -581,36 +621,36 @@
           appendLog('Error fetching capabilities: ' + sanitizeErrorText(err && err.message ? err.message : err));
           return;
         }
-        const items = (res || []).map(c => ({ id: c.id, label: c.name || c.id }));
+        const allItems = (res || []).map(c => ({
+          id: c.id,
+          label: c.name || c.id,
+          disabled: c.convertible === false,
+          sourceBroken: c.sourceBroken === true,
+          note: c.convertible === false
+            ? 'Not supported by selected new device'
+            : c.inTokens === false
+              ? 'Not referenced in current flows'
+              : c.sourceBroken === true
+                ? 'Broken token on old device'
+                : '',
+        }));
+
+        const items = onlyNotWorking ? allItems.filter(i => i.sourceBroken) : allItems;
+        const visibleIds = new Set(items.map(i => i.id));
+        Array.from(capabilitySelectedIds).forEach(id => {
+          if (!visibleIds.has(id)) {
+            capabilitySelectedIds.delete(id);
+          }
+        });
+
         populateMultiSelect(capabilitySel, items, capabilitySelectedIds);
-        appendLog('Convertible capabilities loaded: ' + items.length);
-        if (!items.length) {
-          Homey.api('GET', '/capability-debug/?' + qs.slice(1), null, function(debugErr, debugRes) {
-            if (debugErr) {
-              appendLog('Capability debug failed: ' + sanitizeErrorText(debugErr && debugErr.message ? debugErr.message : debugErr));
-              return;
-            }
-            if (!debugRes || debugRes.ok === false) {
-              appendLog('Capability debug unavailable.');
-              return;
-            }
-            appendLog('Capability debug: oldKnown=' + !!debugRes.oldDeviceKnown
-              + ' newKnown=' + !!debugRes.newDeviceKnown
-              + ' oldCaps=' + (debugRes.oldCapabilityCount || 0)
-              + ' newCaps=' + (debugRes.newCapabilityCount || 0)
-              + ' oldTokens=' + (debugRes.tokenCountForOld || 0)
-              + ' oldTokenCaps=' + (debugRes.tokenCapabilityCountForOld || 0)
-              + ' intersection=' + (debugRes.intersectionCount || 0));
-            if ((debugRes.tokenCountForOld || 0) === 0) {
-              appendLog('No old-device capability tokens were found in flows for the selected old ID.');
-            }
-            if (Array.isArray(debugRes.sampleOldTokenCapabilities) && debugRes.sampleOldTokenCapabilities.length) {
-              appendLog('Sample old token capabilities: ' + debugRes.sampleOldTokenCapabilities.slice(0, 8).join(', '));
-            }
-            if (Array.isArray(debugRes.sampleIntersection) && debugRes.sampleIntersection.length) {
-              appendLog('Sample convertible capabilities: ' + debugRes.sampleIntersection.slice(0, 8).join(', '));
-            }
-          });
+        const unsupportedCount = items.filter(i => i.disabled).length;
+        const selectableCount = items.length - unsupportedCount;
+        appendLog('Capabilities loaded: ' + items.length + ' (selectable: ' + selectableCount + ', unsupported on new device: ' + unsupportedCount + ', view=' + (onlyNotWorking ? 'not-working only' : 'full') + ')');
+        if (!allItems.length) {
+          appendLog('No capabilities were found for the selected old ID.');
+        } else if (!items.length && onlyNotWorking) {
+          appendLog('No not-working capabilities found for the selected old ID.');
         }
       });
     }
@@ -857,6 +897,7 @@
       const enableTargetingEl = document.getElementById('enableTargeting');
       const flowSearchEl = document.getElementById('flowSearch');
       const capabilitySearchEl = document.getElementById('capabilitySearch');
+      const capabilityOnlyBrokenEl = document.getElementById('capabilityOnlyBroken');
       const flowScopeSel = document.getElementById('flowScopeSelect');
       const capabilitySel = document.getElementById('capabilitySelect');
       const deletedFinderBox = document.getElementById('deletedFinderBox');
@@ -931,6 +972,12 @@
         }
         clearTimeout(capabilitySearchTimer);
         capabilitySearchTimer = setTimeout(() => maybeLoadCapabilities(), 250);
+      });
+      capabilityOnlyBrokenEl.addEventListener('change', () => {
+        if (!enableTargetingEl.checked) {
+          return;
+        }
+        maybeLoadCapabilities();
       });
       flowScopeSel.addEventListener('change', () => updateSelectedCount('flowScopeSelect'));
       capabilitySel.addEventListener('change', () => updateSelectedCount('capabilitySelect'));
