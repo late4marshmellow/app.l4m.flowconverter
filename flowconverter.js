@@ -70,6 +70,7 @@ function buildDeviceCapabilityMap(devices) {
 
 function replaceDeviceTokens(obj, oldId, newId, deviceCapabilityMap, capabilityFilterSet, options = {}) {
   const onlyBrokenVariables = !!options.onlyBrokenVariables;
+  const capabilityMapping = options.capabilityMapping || {};
   const oldIdStr = String(oldId || '').toLowerCase();
   const newIdStr = String(newId || '').toLowerCase();
   if (!oldIdStr || !newIdStr || oldIdStr === newIdStr) {
@@ -103,8 +104,10 @@ function replaceDeviceTokens(obj, oldId, newId, deviceCapabilityMap, capabilityF
           return full;
         }
 
+        const targetCapabilityId = capabilityMapping[capabilityId] || capabilityId;
+
         const isBroken = !oldCaps || !oldCaps.has(capabilityId);
-        const targetSupportsCapability = !!newCaps && newCaps.has(capabilityId);
+        const targetSupportsCapability = !!newCaps && newCaps.has(targetCapabilityId);
         if (!targetSupportsCapability) {
           return full;
         }
@@ -113,7 +116,7 @@ function replaceDeviceTokens(obj, oldId, newId, deviceCapabilityMap, capabilityF
         }
 
         localChanges += 1;
-        return `homey:device:${newIdStr}|${capabilityId}`;
+        return `homey:device:${newIdStr}|${targetCapabilityId}`;
       });
 
       if (localChanges > 0) {
@@ -263,6 +266,7 @@ function replaceInFlowCardsSelective(flow, oldId, newId, {
   onlyBrokenVariables,
   deviceCapabilityMap,
   capabilityFilterSet,
+  capabilityMapping,
 }) {
   let changed = false;
   let replacements = 0;
@@ -276,8 +280,8 @@ function replaceInFlowCardsSelective(flow, oldId, newId, {
   };
 
   if (flow.trigger && typeof flow.trigger === 'object' && shouldProcess(flow.trigger, 'trigger')) {
-    const r = (onlyBrokenVariables || (capabilityFilterSet && capabilityFilterSet.size))
-      ? replaceDeviceTokens(flow.trigger, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables })
+    const r = (onlyBrokenVariables || (capabilityFilterSet && capabilityFilterSet.size) || (capabilityMapping && Object.keys(capabilityMapping).length > 0))
+      ? replaceDeviceTokens(flow.trigger, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables, capabilityMapping })
       : deepReplace(flow.trigger, oldId, newId);
     if (r.changed) {
       flow.trigger = r.result;
@@ -300,10 +304,8 @@ function replaceInFlowCardsSelective(flow, oldId, newId, {
       if (!shouldProcess(card, section.type)) {
         return card;
       }
-      const r = onlyBrokenVariables
-        ? replaceDeviceTokens(card, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables })
-        : (capabilityFilterSet && capabilityFilterSet.size)
-          ? replaceDeviceTokens(card, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables })
+      const r = (onlyBrokenVariables || (capabilityFilterSet && capabilityFilterSet.size) || (capabilityMapping && Object.keys(capabilityMapping).length > 0))
+        ? replaceDeviceTokens(card, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables, capabilityMapping })
         : deepReplace(card, oldId, newId);
       if (r.changed) {
         changed = true;
@@ -324,6 +326,7 @@ function replaceInAdvancedCardsSelective(cards, oldId, newId, {
   onlyBrokenVariables,
   deviceCapabilityMap,
   capabilityFilterSet,
+  capabilityMapping,
 }) {
   let changed = false;
   let replacements = 0;
@@ -337,8 +340,8 @@ function replaceInAdvancedCardsSelective(cards, oldId, newId, {
       continue;
     }
 
-    const r = (onlyBrokenVariables || (capabilityFilterSet && capabilityFilterSet.size))
-      ? replaceDeviceTokens(card, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables })
+    const r = (onlyBrokenVariables || (capabilityFilterSet && capabilityFilterSet.size) || (capabilityMapping && Object.keys(capabilityMapping).length > 0))
+      ? replaceDeviceTokens(card, oldId, newId, deviceCapabilityMap, capabilityFilterSet, { onlyBrokenVariables, capabilityMapping })
       : deepReplace(card, oldId, newId);
     if (r.changed) {
       out[key] = r.result;
@@ -405,6 +408,7 @@ async function runFlowConverter({
   allowAmbiguousMerge,
   repairMode,
   capabilityFilters: providedCapabilityFilters,
+  capabilityMapping,
   allowClassMismatch,
 }) {
   console.log('[flowconverter] start', {
@@ -415,6 +419,7 @@ async function runFlowConverter({
     allowAmbiguousMerge: !!allowAmbiguousMerge,
     repairMode,
     providedCapabilityFilters,
+    capabilityMapping,
     allowClassMismatch: !!allowClassMismatch,
   });
 
@@ -589,7 +594,17 @@ async function runFlowConverter({
           onlyBrokenVariables: brokenVariablesOnly,
           deviceCapabilityMap,
           capabilityFilterSet,
+          capabilityMapping,
         })
+        : (capabilityMapping && Object.keys(capabilityMapping).length > 0)
+          ? replaceInFlowCardsSelective(updatedFlow, oldId, newId, {
+            onlyUnavailableCards: false,
+            availabilityMap: {},
+            onlyBrokenVariables: false,
+            deviceCapabilityMap,
+            capabilityFilterSet: null,
+            capabilityMapping,
+          })
         : deepReplace(updatedFlow, oldId, newId);
       if (changed) {
         updatedFlow = result;
@@ -700,7 +715,17 @@ async function runFlowConverter({
           onlyBrokenVariables: brokenVariablesOnly,
           deviceCapabilityMap,
           capabilityFilterSet,
+          capabilityMapping,
         })
+        : (capabilityMapping && Object.keys(capabilityMapping).length > 0)
+          ? replaceInAdvancedCardsSelective(updated.cards, oldId, newId, {
+            onlyUnavailableCards: false,
+            availabilityMap: {},
+            onlyBrokenVariables: false,
+            deviceCapabilityMap,
+            capabilityFilterSet: null,
+            capabilityMapping,
+          })
         : deepReplace(updated.cards, oldId, newId);
       if (changed) {
         updated.cards = result;
@@ -739,6 +764,7 @@ async function runFlowConverter({
     repairMode: mode,
     capabilityFilters: brokenVariablesOnly ? capabilityFilters : [],
     capabilityFiltersIgnoredForMode: !brokenVariablesOnly && capabilityFilters.length > 0,
+    capabilityMapping: capabilityMapping || {},
     onlyUnavailableCards: unavailableOnly,
     onlyBrokenVariables: brokenVariablesOnly,
     totalVariableTokenReplacements,

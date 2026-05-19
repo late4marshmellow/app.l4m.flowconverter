@@ -11,7 +11,7 @@
   "platforms": [
     "local"
   ],
-    "platformLocalRequiredFeatures": [
+  "platformLocalRequiredFeatures": [
     "matter"
   ],
   "author": "late4marshmellow",

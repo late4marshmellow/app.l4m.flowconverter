@@ -13,8 +13,8 @@ It is designed for the common repair cases after replacing a device, re-pairing 
 - Warn when the old ID still exists as an active device
 - Block accidental same-ID conversions
 - Block class-mismatch conversions by default, with an override when you intentionally want it
-- Scope a run to selected flows only
-- In advanced targeting, limit changes to selected old-device token capabilities
+- Map different capability IDs together to safely transition flows to different brands or device types
+- Scope a run to selected flows or specific tokens only
 - Show detailed result output, including affected flows and converted variable-token counts
 
 ## Repair Modes
@@ -62,14 +62,15 @@ In the Homey Web App:
 8. Disable `Soft run` only when the preview looks correct
 9. Confirm apply
 
-## Advanced Targeting
+## Advanced Settings
 
-`Enable advanced targeting` reveals two extra filters:
+`Enable advanced settings` reveals three extra tools designed for complex migrations:
 
-- `Flows`: limit the run to selected flows only
-- `Capabilities`: shows a full capability list for the selected old device ID, with a switch to show only not-working capabilities; entries unsupported by the new device are visible but not selectable
+- **Capability translating/mapping**: Allows you to translate specific capabilities from the old device to different capabilities on the new device (e.g., convert `button_up` to `button_1`). This is particularly useful when migrating to a device from a different brand that doesn't use the exact same capability IDs. Using this disables Custom Capability targeting to prevent conflicting rules.
+- **Flow targeting**: Manually select specific flows to be processed by the converter. Unselected flows are skipped.
+- **Capability targeting**: Shows a full capability list for the selected old device ID, allowing you to run replacements only on selected drop-tokens while leaving others alone. Entries unsupported by the new device are visible but not selectable.
 
-These lists are loaded only when advanced targeting is enabled.
+These lists are dynamically populated against your Homey when advanced targeting is enabled.
 
 ## Safety Guards
 
@@ -80,6 +81,7 @@ The app includes several protections:
 - Class mismatch is blocked by default in standard and unavailable modes
 - Apply mode requires an extra confirmation step
 - Flows that already contain both old and new IDs are reported in the log for review
+- Strict 1:1 capability mapping prevents creating broken states where multiple new capabilities overwrite the same old functionality
 
 ## Notes About Deleted Devices
 

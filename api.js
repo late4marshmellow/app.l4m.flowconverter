@@ -288,18 +288,21 @@ module.exports = {
         if (q) {
           capabilities = capabilities.filter(c => c.toLowerCase().includes(q));
         }
-        return capabilities.slice(0, limit).map(capability => {
-          const capabilityNorm = String(capability || '').toLowerCase();
-          const meta = tokenMeta.get(capabilityNorm) || { inTokens: false, sourceBroken: false };
-          const convertible = newCaps.has(capabilityNorm);
-          return {
-            id: capabilityNorm,
-            name: capabilityNorm,
-            convertible,
-            inTokens: !!meta.inTokens,
-            sourceBroken: !!meta.sourceBroken,
-          };
-        });
+        return {
+          capabilities: capabilities.slice(0, limit).map(capability => {
+            const capabilityNorm = String(capability || '').toLowerCase();
+            const meta = tokenMeta.get(capabilityNorm) || { inTokens: false, sourceBroken: false };
+            const convertible = newCaps.has(capabilityNorm);
+            return {
+              id: capabilityNorm,
+              name: capabilityNorm,
+              convertible,
+              inTokens: !!meta.inTokens,
+              sourceBroken: !!meta.sourceBroken,
+            };
+          }),
+          newDeviceCapabilities: Array.from(newCaps).sort((a, b) => a.localeCompare(b))
+        };
       });
 
       return result;
@@ -404,6 +407,7 @@ module.exports = {
         repairMode,
         capabilityFilters,
         allowClassMismatch,
+        capabilityMapping,
       } = body || {};
 
       const result = await withToken(async (homeyApi) => {
@@ -415,6 +419,7 @@ module.exports = {
           flowIds: Array.isArray(flowIds) ? flowIds : [],
           repairMode: typeof repairMode === 'string' ? repairMode : 'standard',
           capabilityFilters: Array.isArray(capabilityFilters) ? capabilityFilters : [],
+          capabilityMapping: typeof capabilityMapping === 'object' ? capabilityMapping : {},
           allowClassMismatch: !!allowClassMismatch,
           allowAmbiguousMerge: !!allowAmbiguousMerge,
           softRun: !!softRun,
