@@ -7,5 +7,8 @@
   },
   "1.1.0": {
     "en": "Token encryption"
+  },
+  "1.2.0": {
+    "en": "added Capability mapping and improved advanced targeting"
   }
 }
