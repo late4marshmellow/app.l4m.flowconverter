@@ -501,7 +501,14 @@ async function runFlowConverter({
     throw new Error(`Class mismatch guard: ${first.oldClass} -> ${first.newClass}. Enable override to continue.`);
   }
 
-  const deviceCapabilityMap = (brokenVariablesOnly || capabilityFiltered) ? buildDeviceCapabilityMap(allDevices) : new Map();
+  const capabilityMappingActive = !!(
+    capabilityMapping
+    && typeof capabilityMapping === 'object'
+    && Object.keys(capabilityMapping).length > 0
+  );
+  const deviceCapabilityMap = (brokenVariablesOnly || capabilityFiltered || capabilityMappingActive)
+    ? buildDeviceCapabilityMap(allDevices)
+    : new Map();
 
   const availabilityMap = unavailableOnly ? await getAvailabilityMap(flowApi) : { supported: false };
   if (unavailableOnly && !availabilityMap.supported) {

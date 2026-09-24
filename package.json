@@ -12,6 +12,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "test": "node --test",
     "lint": "eslint --ext .js .",
     "lint:fix": "eslint --ext .js . --fix"
   },
