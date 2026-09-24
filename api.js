@@ -301,7 +301,8 @@ module.exports = {
               sourceBroken: !!meta.sourceBroken,
             };
           }),
-          newDeviceCapabilities: Array.from(newCaps).sort((a, b) => a.localeCompare(b))
+          newDeviceCapabilities: Array.from(newCaps).sort((a, b) => a.localeCompare(b)),
+          oldCapabilities: Array.from(out).sort((a, b) => a.localeCompare(b)),
         };
       });
 
@@ -408,6 +409,7 @@ module.exports = {
         capabilityFilters,
         allowClassMismatch,
         capabilityMapping,
+        conversionMode,
       } = body || {};
 
       const result = await withToken(async (homeyApi) => {
@@ -420,6 +422,7 @@ module.exports = {
           repairMode: typeof repairMode === 'string' ? repairMode : 'standard',
           capabilityFilters: Array.isArray(capabilityFilters) ? capabilityFilters : [],
           capabilityMapping: typeof capabilityMapping === 'object' ? capabilityMapping : {},
+          conversionMode: typeof conversionMode === 'string' ? conversionMode : undefined,
           allowClassMismatch: !!allowClassMismatch,
           allowAmbiguousMerge: !!allowAmbiguousMerge,
           softRun: !!softRun,

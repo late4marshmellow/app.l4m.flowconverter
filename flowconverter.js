@@ -22,7 +22,9 @@ function deepReplace(obj, oldId, newId) {
   const visited = new WeakSet();
   function walk(value) {
     if (value !== null && typeof value === 'object') {
-      if (visited.has(value)) return value;
+      if (visited.has(value)) {
+        return value;
+      }
       visited.add(value);
     }
     if (typeof value === 'string') {
@@ -87,7 +89,9 @@ function replaceDeviceTokens(obj, oldId, newId, deviceCapabilityMap, capabilityF
 
   function walk(value) {
     if (value !== null && typeof value === 'object') {
-      if (visited.has(value)) return value;
+      if (visited.has(value)) {
+        return value;
+      }
       visited.add(value);
     }
     if (typeof value === 'string') {
@@ -157,7 +161,9 @@ function collectDeviceTokens(obj, options = {}) {
       return;
     }
     if (value !== null && typeof value === 'object') {
-      if (visited.has(value)) return;
+      if (visited.has(value)) {
+        return;
+      }
       visited.add(value);
     }
     if (typeof value === 'string') {
@@ -354,6 +360,200 @@ function replaceInAdvancedCardsSelective(cards, oldId, newId, {
   return { changed, replacements, variableTokenReplacements, result: out };
 }
 
+function replaceDeviceTokensWithMapping(obj, oldId, newId, deviceCapabilityMap, capabilityMapping, {
+  mappedCapabilitiesOnly = false,
+  requireCompleteResolution = false,
+} = {}) {
+  const oldIdStr = String(oldId || '').toLowerCase();
+  const newIdStr = String(newId || '').toLowerCase();
+  const mapping = capabilityMapping && typeof capabilityMapping === 'object' ? capabilityMapping : {};
+  const oldCaps = deviceCapabilityMap.get(oldIdStr);
+  const newCaps = deviceCapabilityMap.get(newIdStr);
+  const tokenRegex = /homey:device:([0-9a-f-]{36})\|([a-z0-9_.\-]+)/gi;
+  const unresolved = [];
+  let changed = false;
+  let replacements = 0;
+  let variableTokenReplacements = 0;
+  const visited = new WeakSet();
+
+  function addUnresolved(capabilityId, targetCapabilityId, token) {
+    const key = `${oldIdStr}|${capabilityId}|${targetCapabilityId || 0}`;
+    if (!unresolved.some(item => item.key === key)) {
+      unresolved.push({
+        key,
+        oldId: oldIdStr,
+        capability: capabilityId,
+        targetCapability: targetCapabilityId || capabilityId,
+        token,
+      });
+    }
+  }
+
+  function replaceString(value) {
+    tokenRegex.lastIndex = 0;
+    const matches = [];
+    let match;
+    while ((match = tokenRegex.exec(value)) !== null) {
+      matches.push({
+        start: match.index,
+        end: tokenRegex.lastIndex,
+        full: match[0],
+        deviceId: String(match[1] || '').toLowerCase(),
+        capability: String(match[2] || ''),
+      });
+    }
+
+    if (!matches.length) {
+      if (mappedCapabilitiesOnly || !value.includes(oldId)) {
+        return value;
+      }
+      const count = value.split(oldId).length - 1;
+      if (!count) {
+        return value;
+      }
+      changed = true;
+      replacements += count;
+      return value.replaceAll(oldId, newId);
+    }
+
+    let cursor = 0;
+    let output = '';
+    for (const token of matches) {
+      const prefix = value.slice(cursor, token.start);
+      if (mappedCapabilitiesOnly || !prefix.includes(oldId)) {
+        output += prefix;
+      } else {
+        const count = prefix.split(oldId).length - 1;
+        replacements += count;
+        changed = true;
+        output += prefix.replaceAll(oldId, newId);
+      }
+
+      let replacement = token.full;
+      if (token.deviceId === oldIdStr) {
+        const hasExplicitMapping = Object.prototype.hasOwnProperty.call(mapping, token.capability);
+        const isInScope = !mappedCapabilitiesOnly || hasExplicitMapping;
+        if (isInScope) {
+          const targetCapabilityId = hasExplicitMapping ? String(mapping[token.capability]) : token.capability;
+          const targetSupportsCapability = !!newCaps && newCaps.has(targetCapabilityId);
+          if (targetSupportsCapability) {
+            replacement = `homey:device:${newIdStr}|${targetCapabilityId}`;
+            changed = true;
+            replacements += 1;
+            variableTokenReplacements += 1;
+          } else if (requireCompleteResolution) {
+            addUnresolved(token.capability, targetCapabilityId, token.full);
+          }
+        }
+      }
+      output += replacement;
+      cursor = token.end;
+    }
+
+    const suffix = value.slice(cursor);
+    if (mappedCapabilitiesOnly || !suffix.includes(oldId)) {
+      output += suffix;
+    } else {
+      const count = suffix.split(oldId).length - 1;
+      replacements += count;
+      changed = true;
+      output += suffix.replaceAll(oldId, newId);
+    }
+    return output;
+  }
+
+  function walk(value) {
+    if (value !== null && typeof value === 'object') {
+      if (visited.has(value)) {
+        return value;
+      }
+      visited.add(value);
+    }
+    if (typeof value === 'string') {
+      return replaceString(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map(item => walk(item));
+    }
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const key of Object.keys(value)) {
+        out[key] = walk(value[key]);
+      }
+      return out;
+    }
+    return value;
+  }
+
+  const result = walk(obj);
+  return {
+    changed,
+    replacements,
+    variableTokenReplacements,
+    unresolved,
+    result,
+    oldCapabilitiesKnown: !!oldCaps,
+  };
+}
+
+function replaceInFlowCardsWithMapping(flow, oldId, newId, options) {
+  let changed = false;
+  let replacements = 0;
+  let variableTokenReplacements = 0;
+  let unresolved = [];
+  const result = flow;
+
+  const process = (value, assign) => {
+    const converted = replaceDeviceTokensWithMapping(value, oldId, newId, options.deviceCapabilityMap, options.capabilityMapping, options);
+    if (converted.changed) {
+      assign(converted.result);
+      changed = true;
+    }
+    replacements += converted.replacements;
+    variableTokenReplacements += converted.variableTokenReplacements || 0;
+    unresolved = unresolved.concat(converted.unresolved || []);
+  };
+
+  if (result.trigger && typeof result.trigger === 'object') {
+    process(result.trigger, value => {
+      result.trigger = value;
+    });
+  }
+  for (const section of ['conditions', 'actions']) {
+    if (!Array.isArray(result[section])) {
+      continue;
+    }
+    result[section] = result[section].map(card => {
+      let convertedCard = card;
+      process(card, value => {
+        convertedCard = value;
+      });
+      return convertedCard;
+    });
+  }
+
+  return { changed, replacements, variableTokenReplacements, unresolved, result };
+}
+
+function replaceInAdvancedCardsWithMapping(cards, oldId, newId, options) {
+  let changed = false;
+  let replacements = 0;
+  let variableTokenReplacements = 0;
+  let unresolved = [];
+  const result = { ...(cards || {}) };
+  for (const key of Object.keys(result)) {
+    const converted = replaceDeviceTokensWithMapping(result[key], oldId, newId, options.deviceCapabilityMap, options.capabilityMapping, options);
+    if (converted.changed) {
+      result[key] = converted.result;
+      changed = true;
+    }
+    replacements += converted.replacements;
+    variableTokenReplacements += converted.variableTokenReplacements || 0;
+    unresolved = unresolved.concat(converted.unresolved || []);
+  }
+  return { changed, replacements, variableTokenReplacements, unresolved, result };
+}
+
 function hasIdReference(obj, id) {
   if (!id) {
     return false;
@@ -367,7 +567,9 @@ function hasIdReference(obj, id) {
       return;
     }
     if (value !== null && typeof value === 'object') {
-      if (visited.has(value)) return;
+      if (visited.has(value)) {
+        return;
+      }
       visited.add(value);
     }
     if (typeof value === 'string') {
@@ -409,6 +611,7 @@ async function runFlowConverter({
   repairMode,
   capabilityFilters: providedCapabilityFilters,
   capabilityMapping,
+  conversionMode: providedConversionMode,
   allowClassMismatch,
 }) {
   console.log('[flowconverter] start', {
@@ -420,6 +623,7 @@ async function runFlowConverter({
     repairMode,
     providedCapabilityFilters,
     capabilityMapping,
+    conversionMode: providedConversionMode,
     allowClassMismatch: !!allowClassMismatch,
   });
 
@@ -445,6 +649,32 @@ async function runFlowConverter({
     ? providedCapabilityFilters.map(f => String(f).trim()).filter(Boolean)
     : [];
   const requestedCapabilityFilterSet = capabilityFilters.length ? new Set(capabilityFilters) : null;
+  const suppliedCapabilityMapping = capabilityMapping && typeof capabilityMapping === 'object'
+    ? Object.entries(capabilityMapping).reduce((out, [source, target]) => {
+      const sourceId = String(source || '').trim();
+      const targetId = String(target || '').trim();
+      if (sourceId && targetId) {
+        out[sourceId] = targetId;
+      }
+      return out;
+    }, {})
+    : {};
+  const conversionModes = ['full_swap', 'full_swap_with_mapping', 'mapped_capabilities_only'];
+  const requestedConversionMode = String(providedConversionMode || '').trim();
+  if (requestedConversionMode && !conversionModes.includes(requestedConversionMode)) {
+    throw new Error(`Unknown conversion mode: ${requestedConversionMode}`);
+  }
+  const conversionMode = requestedConversionMode || `${Object.keys(suppliedCapabilityMapping).length ? 'full_swap_with_mapping' : 'full_swap'}`;
+  capabilityMapping = conversionMode === 'full_swap' ? {} : suppliedCapabilityMapping;
+  const capabilityMappingActive = Object.keys(capabilityMapping).length > 0;
+  if (conversionMode === 'mapped_capabilities_only' && !capabilityMappingActive) {
+    throw new Error('Mapped-capabilities-only mode requires at least one capability mapping.');
+  }
+  if (capabilityMappingActive && conversionMode !== 'full_swap' && mode !== 'standard') {
+    throw new Error('Capability mapping modes require Standard replace repair mode.');
+  }
+  const mappingConversionModeActive = capabilityMappingActive
+    && (conversionMode === 'full_swap_with_mapping' || conversionMode === 'mapped_capabilities_only');
   const capabilityFilterSet = brokenVariablesOnly ? requestedCapabilityFilterSet : null;
   const capabilityFiltered = !!(capabilityFilterSet && capabilityFilterSet.size);
   const classMismatchAllowed = !!allowClassMismatch;
@@ -474,6 +704,7 @@ async function runFlowConverter({
     newIds,
     flowIds,
     mode,
+    conversionMode,
     capabilityFilters,
     unavailableOnly,
     brokenVariablesOnly,
@@ -501,12 +732,7 @@ async function runFlowConverter({
     throw new Error(`Class mismatch guard: ${first.oldClass} -> ${first.newClass}. Enable override to continue.`);
   }
 
-  const capabilityMappingActive = !!(
-    capabilityMapping
-    && typeof capabilityMapping === 'object'
-    && Object.keys(capabilityMapping).length > 0
-  );
-  const deviceCapabilityMap = (brokenVariablesOnly || capabilityFiltered || capabilityMappingActive)
+  const deviceCapabilityMap = (brokenVariablesOnly || capabilityFiltered || mappingConversionModeActive)
     ? buildDeviceCapabilityMap(allDevices)
     : new Map();
 
@@ -519,6 +745,7 @@ async function runFlowConverter({
   const updatedAdvancedFlows = [];
   const ambiguousFlows = [];
   const skippedAmbiguousFlows = [];
+  const skippedUnresolvedFlows = [];
   let totalVariableTokenReplacements = 0;
   const debugTokenMatches = [];
 
@@ -557,6 +784,7 @@ async function runFlowConverter({
     let flowChanged = false;
     let flowReplacements = 0;
     let flowVariableTokenReplacements = 0;
+    let flowUnresolved = [];
 
     if (brokenVariablesOnly) {
       const foundTokens = collectDeviceTokens(updatedFlow, { maxMatches: 50 });
@@ -594,25 +822,29 @@ async function runFlowConverter({
       const oldId = oldIds[i];
       const newId = newIds[i] || newIds[0];
       const selectiveMode = unavailableOnly || brokenVariablesOnly;
-      const { result, changed, replacements, variableTokenReplacements } = selectiveMode
-        ? replaceInFlowCardsSelective(updatedFlow, oldId, newId, {
+      const useMappingEngine = !selectiveMode && mappingConversionModeActive;
+      let converted;
+      if (useMappingEngine) {
+        converted = replaceInFlowCardsWithMapping(updatedFlow, oldId, newId, {
+          deviceCapabilityMap,
+          capabilityMapping,
+          mappedCapabilitiesOnly: conversionMode === 'mapped_capabilities_only',
+          requireCompleteResolution: true,
+        });
+      } else if (selectiveMode) {
+        converted = replaceInFlowCardsSelective(updatedFlow, oldId, newId, {
           onlyUnavailableCards: unavailableOnly,
           availabilityMap,
           onlyBrokenVariables: brokenVariablesOnly,
           deviceCapabilityMap,
           capabilityFilterSet,
           capabilityMapping,
-        })
-        : (capabilityMapping && Object.keys(capabilityMapping).length > 0)
-          ? replaceInFlowCardsSelective(updatedFlow, oldId, newId, {
-            onlyUnavailableCards: false,
-            availabilityMap: {},
-            onlyBrokenVariables: false,
-            deviceCapabilityMap,
-            capabilityFilterSet: null,
-            capabilityMapping,
-          })
-        : deepReplace(updatedFlow, oldId, newId);
+        });
+      } else {
+        converted = deepReplace(updatedFlow, oldId, newId);
+      }
+      const { result, changed, replacements, variableTokenReplacements, unresolved = [] } = converted;
+      flowUnresolved = flowUnresolved.concat(unresolved);
       if (changed) {
         updatedFlow = result;
         flowChanged = true;
@@ -620,6 +852,13 @@ async function runFlowConverter({
         flowVariableTokenReplacements += variableTokenReplacements || 0;
         console.log('[flowconverter] flow', f.id, 'will change:', replacements, 'occurrence(s) of', oldId, '->', newId);
       }
+    }
+
+    if (flowUnresolved.length) {
+      const capabilities = Array.from(new Set(flowUnresolved.map(item => item.capability))).sort();
+      skippedUnresolvedFlows.push({ id: f.id, name: f.name || f.id, type: 'flow', capabilities });
+      console.warn('[flowconverter] skipped flow', f.id, '- unresolved capabilities:', capabilities.join(', '));
+      continue;
     }
 
     if (flowChanged) {
@@ -678,6 +917,7 @@ async function runFlowConverter({
     let afChanged = false;
     let advReplacements = 0;
     let advVariableTokenReplacements = 0;
+    let advancedUnresolved = [];
 
     if (brokenVariablesOnly) {
       const foundTokens = collectDeviceTokens(updated.cards, { maxMatches: 50 });
@@ -715,25 +955,29 @@ async function runFlowConverter({
       const oldId = oldIds[i];
       const newId = newIds[i] || newIds[0];
       const selectiveMode = unavailableOnly || brokenVariablesOnly;
-      const { result, changed, replacements, variableTokenReplacements } = selectiveMode
-        ? replaceInAdvancedCardsSelective(updated.cards, oldId, newId, {
+      const useMappingEngine = !selectiveMode && mappingConversionModeActive;
+      let converted;
+      if (useMappingEngine) {
+        converted = replaceInAdvancedCardsWithMapping(updated.cards, oldId, newId, {
+          deviceCapabilityMap,
+          capabilityMapping,
+          mappedCapabilitiesOnly: conversionMode === 'mapped_capabilities_only',
+          requireCompleteResolution: true,
+        });
+      } else if (selectiveMode) {
+        converted = replaceInAdvancedCardsSelective(updated.cards, oldId, newId, {
           onlyUnavailableCards: unavailableOnly,
           availabilityMap,
           onlyBrokenVariables: brokenVariablesOnly,
           deviceCapabilityMap,
           capabilityFilterSet,
           capabilityMapping,
-        })
-        : (capabilityMapping && Object.keys(capabilityMapping).length > 0)
-          ? replaceInAdvancedCardsSelective(updated.cards, oldId, newId, {
-            onlyUnavailableCards: false,
-            availabilityMap: {},
-            onlyBrokenVariables: false,
-            deviceCapabilityMap,
-            capabilityFilterSet: null,
-            capabilityMapping,
-          })
-        : deepReplace(updated.cards, oldId, newId);
+        });
+      } else {
+        converted = deepReplace(updated.cards, oldId, newId);
+      }
+      const { result, changed, replacements, variableTokenReplacements, unresolved = [] } = converted;
+      advancedUnresolved = advancedUnresolved.concat(unresolved);
       if (changed) {
         updated.cards = result;
         afChanged = true;
@@ -741,6 +985,13 @@ async function runFlowConverter({
         advVariableTokenReplacements += variableTokenReplacements || 0;
         console.log('[flowconverter] advanced flow', af.id, 'will change:', replacements, 'occurrence(s) of', oldId, '->', newId);
       }
+    }
+
+    if (advancedUnresolved.length) {
+      const capabilities = Array.from(new Set(advancedUnresolved.map(item => item.capability))).sort();
+      skippedUnresolvedFlows.push({ id: af.id, name: af.name || af.id, type: 'advanced', capabilities });
+      console.warn('[flowconverter] skipped advanced flow', af.id, '- unresolved capabilities:', capabilities.join(', '));
+      continue;
     }
 
     if (afChanged) {
@@ -769,6 +1020,8 @@ async function runFlowConverter({
     softRun: !!softRun,
     scopedToFlowIds: flowIds,
     repairMode: mode,
+    conversionMode,
+    mappedCapabilitiesOnly: conversionMode === 'mapped_capabilities_only',
     capabilityFilters: brokenVariablesOnly ? capabilityFilters : [],
     capabilityFiltersIgnoredForMode: !brokenVariablesOnly && capabilityFilters.length > 0,
     capabilityMapping: capabilityMapping || {},
@@ -782,6 +1035,7 @@ async function runFlowConverter({
     allowAmbiguousMerge: !!allowAmbiguousMerge,
     ambiguousFlows,
     skippedAmbiguousFlows,
+    skippedUnresolvedFlows,
     updatedFlows,
     updatedAdvancedFlows,
     totalUpdated: updatedFlows.length + updatedAdvancedFlows.length,

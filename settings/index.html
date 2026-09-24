@@ -111,6 +111,13 @@
         <option value="unavailable">Unavailable cards only</option>
         <option value="broken">Broken variables only</option>
       </select>
+      <label for="conversionMode" style="margin-top:10px">Conversion mode</label>
+      <select id="conversionMode">
+        <option value="full_swap">Device swap only</option>
+        <option value="full_swap_with_mapping" selected>Device swap + capability mapping</option>
+        <option value="mapped_capabilities_only">Move mapped capabilities only</option>
+      </select>
+      <div class="helper-text">Device swap + mapping moves matching capabilities unchanged and translates explicit mappings. Mapped-capabilities-only moves only explicitly mapped variable tokens and intentionally leaves other old-device references in place.</div>
     </div>
 
     <details id="deletedFinderBox" class="panel">
@@ -195,7 +202,17 @@
     <div id="targetingPanel" style="display:none">
       <details class="panel compact">
         <summary class="panel-summary">Capability translating/mapping</summary>
-        <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Translate specific capabilities from the old device to different capabilities on the new device (e.g., convert `button_up` to `button_1`). Enables cross-capability repairs. Active mappings will disable custom Capability targeting to prevent conflicting rules.</p>
+        <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Translate specific capabilities from the old device to different capabilities on the new device (e.g., convert `button_up` to `button_1`). Enables cross-capability repairs. Capability targeting is disabled when a mapping mode is active to prevent conflicting rules.</p>
+        <label class="option-row" for="capabilityMappingOnlyUnmatched" style="margin-top:6px">
+          <div class="option-copy">
+            <div class="option-head">
+              <input id="capabilityMappingOnlyUnmatched" class="toggle-switch" type="checkbox" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="option-title">Show only unmatched capabilities</span>
+            </div>
+            <div class="option-desc">Hide matching capabilities from both device lists.</div>
+          </div>
+        </label>
         <div style="margin-top:10px">
           <div id="mappingControls" style="display:flex; flex-direction:column; gap:8px;"></div>
           <button type="button" id="addMappingBtn" class="mini-btn" style="margin-top:8px">+ Add mapping</button>
@@ -469,6 +486,7 @@
     }
 
     let availableOldCapabilities = [];
+    let availableOldCapabilityIds = new Set();
     let availableNewCapabilities = [];
 
     function updateSelectedCount(selectId) {
@@ -568,11 +586,6 @@
         return;
       }
 
-      if (!isUuid(oldSearch) && oldSelect) {
-        updateOldExistsWarning(true, oldId);
-        return;
-      }
-
       if (knownDeviceIds.has(oldIdNorm)) {
         updateOldExistsWarning(true, oldId);
         return;
@@ -629,8 +642,10 @@
       const targetingContent = document.getElementById('capabilityTargetingContent');
       const targetingDisabledMsg = document.getElementById('capabilityTargetingDisabledMsg');
       const hasActiveMappings = userCapabilityMappings.some(m => m.oldCap && m.newCap);
+      const conversionMode = document.getElementById('conversionMode');
+      const mappingAffectsConversion = !conversionMode || conversionMode.value !== 'full_swap';
       
-      if (hasActiveMappings) {
+      if (hasActiveMappings && mappingAffectsConversion) {
         targetingContent.style.pointerEvents = 'none';
         targetingContent.style.opacity = '0.4';
         targetingDisabledMsg.style.display = 'block';
@@ -655,15 +670,24 @@
         const oldOptEmpty = document.createElement('option');
         oldOptEmpty.value = ''; oldOptEmpty.textContent = 'Select old capability...';
         oldSelect.appendChild(oldOptEmpty);
+        const showOnlyUnmatched = !!document.getElementById('capabilityMappingOnlyUnmatched').checked;
+        const newCapabilityIds = new Set(availableNewCapabilities);
+        const visibleOldCapabilities = availableOldCapabilities.filter(c => {
+          return !showOnlyUnmatched || !newCapabilityIds.has(c);
+        });
+        const visibleNewCapabilities = availableNewCapabilities.filter(c => {
+          return !showOnlyUnmatched || !availableOldCapabilityIds.has(c);
+        });
         const selectedInOtherRows = userCapabilityMappings.filter((_, i) => i !== index && _.oldCap).map(m => m.oldCap);
-        availableOldCapabilities.forEach(c => {
+        visibleOldCapabilities.forEach(c => {
           if (selectedInOtherRows.includes(c)) return;
           const opt = document.createElement('option');
           opt.value = c; opt.textContent = c;
           oldSelect.appendChild(opt);
         });
-        if (mapping.oldCap && !availableOldCapabilities.includes(mapping.oldCap)) {
-          const opt = document.createElement('option'); opt.value = mapping.oldCap; opt.textContent = mapping.oldCap + ' (unknown)'; oldSelect.appendChild(opt);
+        if (mapping.oldCap && !visibleOldCapabilities.includes(mapping.oldCap)) {
+          const suffix = showOnlyUnmatched && newCapabilityIds.has(mapping.oldCap) ? ' (currently matched)' : ' (unknown)';
+          const opt = document.createElement('option'); opt.value = mapping.oldCap; opt.textContent = mapping.oldCap + suffix; oldSelect.appendChild(opt);
         }
         oldSelect.value = mapping.oldCap || '';
 
@@ -677,22 +701,16 @@
 
         const newSelectedInOtherRows = userCapabilityMappings.filter((_, i) => i !== index && _.newCap).map(m => m.newCap);
 
-        availableNewCapabilities.forEach(c => {
-
+        visibleNewCapabilities.forEach(c => {
           if (newSelectedInOtherRows.includes(c)) return;
-
           const opt = document.createElement('option');
-
           opt.value = c; opt.textContent = c;
-
           newSelect.appendChild(opt);
-
         });
 
-        if (mapping.newCap && !availableNewCapabilities.includes(mapping.newCap) && !newSelectedInOtherRows.includes(mapping.newCap)) {
-
-          const opt = document.createElement('option'); opt.value = mapping.newCap; opt.textContent = mapping.newCap + ' (unknown)'; newSelect.appendChild(opt);
-
+        if (mapping.newCap && !visibleNewCapabilities.includes(mapping.newCap) && !newSelectedInOtherRows.includes(mapping.newCap)) {
+          const suffix = showOnlyUnmatched && availableOldCapabilityIds.has(mapping.newCap) ? ' (currently matched)' : ' (unknown)';
+          const opt = document.createElement('option'); opt.value = mapping.newCap; opt.textContent = mapping.newCap + suffix; newSelect.appendChild(opt);
         }
 
         newSelect.value = mapping.newCap || '';
@@ -791,6 +809,8 @@
 
         const caps = Array.isArray(res) ? res : (res && res.capabilities) || [];
         availableOldCapabilities = caps.map(c => c.id || c.name);
+        const allOldCapabilities = Array.isArray(res && res.oldCapabilities) ? res.oldCapabilities : availableOldCapabilities;
+        availableOldCapabilityIds = new Set(allOldCapabilities);
         availableNewCapabilities = (res && res.newDeviceCapabilities) || [];
 
         const allItems = caps.map(c => ({
@@ -884,6 +904,7 @@
       const allowAmbiguousMerge = !!document.getElementById('allowAmbiguousMerge').checked;
       const allowClassMismatch = !!document.getElementById('allowClassMismatch').checked;
       const repairMode = document.getElementById('repairMode').value;
+      const conversionMode = document.getElementById('conversionMode').value;
       const targetingEnabled = !!document.getElementById('enableTargeting').checked;
       const flowIds = targetingEnabled ? Array.from(flowSelectedIds) : [];
       const capabilityFilters = targetingEnabled ? Array.from(capabilitySelectedIds) : [];
@@ -899,7 +920,7 @@
       }
       const capabilityMapping = {};
       let hasMappings = false;
-      if (targetingEnabled) {
+      if (targetingEnabled && conversionMode !== 'full_swap') {
         userCapabilityMappings.forEach(m => {
           if (m.oldCap && m.newCap) {
             capabilityMapping[m.oldCap] = m.newCap;
@@ -908,17 +929,28 @@
         });
       }
 
-      if (hasMappings) {
+      if (hasMappings && conversionMode !== 'full_swap') {
         capabilityFilters.length = 0;
+      }
+      if (conversionMode === 'mapped_capabilities_only' && !hasMappings) {
+        appendLog('Run blocked: mapped-capabilities-only mode requires at least one complete mapping.');
+        setRunFeedback('error', 'Run blocked: add at least one old-to-new capability mapping first.');
+        return;
+      }
+      if (hasMappings && conversionMode !== 'full_swap' && repairMode !== 'standard') {
+        appendLog('Run blocked: capability mapping modes require Standard replace repair mode.');
+        setRunFeedback('error', 'Run blocked: choose Standard replace when capability mappings are active.');
+        return;
       }
 
       setRunFeedback('info', (soft ? 'Preview running...' : 'Conversion running...') + ' check the result banner and log for details.');
-      appendLog((soft ? 'Previewing' : 'Running') + ` converter old=${oldId} new=${newId} mode=${repairMode}` + (flowIds.length ? ` scope=${flowIds.length} flow(s)` : '') + (capabilityFilters.length ? ` capabilities=${capabilityFilters.length}` : '') + (Object.keys(capabilityMapping).length ? ` mapped=${Object.keys(capabilityMapping).length}` : '') + (allowClassMismatch ? ' allowClassMismatch=true' : ''));
+      appendLog((soft ? 'Previewing' : 'Running') + ` converter old=${oldId} new=${newId} mode=${repairMode} conversionMode=${conversionMode}` + (flowIds.length ? ` scope=${flowIds.length} flow(s)` : '') + (capabilityFilters.length ? ` capabilities=${capabilityFilters.length}` : '') + (Object.keys(capabilityMapping).length ? ` mapped=${Object.keys(capabilityMapping).length}` : '') + (allowClassMismatch ? ' allowClassMismatch=true' : ''));
       Homey.api('POST','/run/', {
         oldIds: [oldId],
         newIds: [newId],
         flowIds,
         repairMode,
+        conversionMode,
         capabilityFilters,
         capabilityMapping,
         allowAmbiguousMerge,
@@ -938,8 +970,11 @@
         }
         const updatedCount = typeof res.totalUpdated === 'number' ? res.totalUpdated : 0;
         const skippedCount = Array.isArray(res.skippedAmbiguousFlows) ? res.skippedAmbiguousFlows.length : 0;
+        const unresolvedCount = Array.isArray(res.skippedUnresolvedFlows) ? res.skippedUnresolvedFlows.length : 0;
         if (res.softRun) {
-          if (updatedCount > 0) {
+          if (unresolvedCount > 0) {
+            setRunFeedback('warn', 'Preview complete: ' + unresolvedCount + ' flow(s) were skipped because capability mappings could not resolve every old-device capability.');
+          } else if (updatedCount > 0) {
             setRunFeedback('success', 'Preview complete: ' + updatedCount + ' flow(s) would be updated. No changes were applied.');
           } else if (skippedCount > 0) {
             setRunFeedback('warn', 'Preview complete: no changes would be applied because ' + skippedCount + ' flow(s) were skipped by the mixed-ID safety guard.');
@@ -947,7 +982,9 @@
             setRunFeedback('info', 'Preview complete: no matching references found to update.');
           }
         } else {
-          if (updatedCount > 0) {
+          if (unresolvedCount > 0) {
+            setRunFeedback('warn', 'Conversion applied with skips: ' + unresolvedCount + ' flow(s) were left unchanged because capability mappings could not resolve every old-device capability.');
+          } else if (updatedCount > 0) {
             setRunFeedback('success', 'Conversion applied: ' + updatedCount + ' flow(s) updated successfully.');
           } else if (skippedCount > 0) {
             setRunFeedback('warn', 'No changes applied: ' + skippedCount + ' flow(s) were skipped by the mixed-ID safety guard.');
@@ -979,11 +1016,17 @@
         if (res.repairMode) {
           appendLog('Repair mode active: ' + res.repairMode);
         }
+        if (res.conversionMode) {
+          appendLog('Conversion mode: ' + res.conversionMode);
+        }
         if (Array.isArray(res.capabilityFilters) && res.capabilityFilters.length) {
           appendLog('Capability filter active: only selected convertible capabilities were processed.');
         }
         if (res.capabilityMapping && Object.keys(res.capabilityMapping).length) {
           appendLog('Capability mapping active: translated specific token capabilities before validating support.');
+        }
+        if (res.mappedCapabilitiesOnly) {
+          appendLog('Mapped-capabilities-only active: only explicitly mapped capability tokens moved; other old-device references were intentionally left unchanged.');
         }
         if (res.onlyUnavailableCards) {
           appendLog('Unavailable-card behavior active.');
@@ -1001,6 +1044,11 @@
         if (Array.isArray(res.ambiguousFlows) && res.ambiguousFlows.length) {
           appendLog('Flows containing both old and new IDs:');
           res.ambiguousFlows.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + ')'));
+        }
+        if (Array.isArray(res.skippedUnresolvedFlows) && res.skippedUnresolvedFlows.length) {
+          appendLog('Skipped flows because capability mappings could not resolve every old-device capability:');
+          res.skippedUnresolvedFlows.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + ') unresolved=' + (Array.isArray(f.capabilities) ? f.capabilities.join(', ') : 'unknown')));
+          appendLog('Next step: add mappings for the listed capabilities, or use mapped-capabilities-only when leaving other old-device references is intentional.');
         }
         if (Array.isArray(res.skippedAmbiguousFlows) && res.skippedAmbiguousFlows.length) {
           appendLog('Skipped flows because both old and new IDs were already present:');
@@ -1084,10 +1132,12 @@
       const oldSearchEl = document.getElementById('oldDeviceSearch');
       const newSearchEl = document.getElementById('newDeviceSearch');
       const repairModeEl = document.getElementById('repairMode');
+      const conversionModeEl = document.getElementById('conversionMode');
       const enableTargetingEl = document.getElementById('enableTargeting');
       const flowSearchEl = document.getElementById('flowSearch');
       const capabilitySearchEl = document.getElementById('capabilitySearch');
       const capabilityOnlyBrokenEl = document.getElementById('capabilityOnlyBroken');
+      const capabilityMappingOnlyUnmatchedEl = document.getElementById('capabilityMappingOnlyUnmatched');
       const flowScopeSel = document.getElementById('flowScopeSelect');
       const capabilitySel = document.getElementById('capabilitySelect');
       const deletedFinderBox = document.getElementById('deletedFinderBox');
@@ -1139,7 +1189,11 @@
         if (enableTargetingEl.checked) loadFlows(Homey, flowSearchEl.value);
       });
       repairModeEl.addEventListener('change', () => {
+        updateMappingTargetingConflict();
         maybeLoadCapabilities();
+      });
+      conversionModeEl.addEventListener('change', () => {
+        updateMappingTargetingConflict();
       });
       enableTargetingEl.addEventListener('change', () => {
         updateTargetingVisibility();
@@ -1171,6 +1225,9 @@
           return;
         }
         maybeLoadCapabilities();
+      });
+      capabilityMappingOnlyUnmatchedEl.addEventListener('change', () => {
+        renderMappingRows();
       });
       flowScopeSel.addEventListener('change', () => updateSelectedCount('flowScopeSelect'));
       capabilitySel.addEventListener('change', () => updateSelectedCount('capabilitySelect'));
