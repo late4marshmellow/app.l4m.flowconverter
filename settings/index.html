@@ -59,6 +59,17 @@
     .toggle-switch:focus-visible + .toggle-track{box-shadow:0 0 0 2px rgba(44,139,87,.22), inset 0 1px 0 rgba(255,255,255,.55)}
     .device-box{margin-top:12px;padding:12px;border:1px solid #d7e6dd;border-radius:10px;background:#fbfdfb}
     .device-box-title{margin:0 0 10px;color:#2c6e49;font-size:14px;font-weight:700}
+    .device-picker{position:relative}
+    .device-picker::after{content:"▾";position:absolute;right:10px;top:8px;color:#547365;font-size:14px;pointer-events:none}
+    .device-picker input{padding-right:28px}
+    .device-options{position:absolute;z-index:20;left:0;right:0;top:100%;display:none;max-height:220px;overflow-y:auto;margin-top:2px;border:1px solid #d7e6dd;border-radius:6px;background:#fff;box-shadow:0 3px 8px rgba(25,70,42,.14)}
+    .device-picker.open .device-options{display:block}
+    .device-option{display:block;width:100%;padding:8px 10px;border:0;border-bottom:1px solid #eef4f0;background:#fff;text-align:left;cursor:pointer}
+    .device-option:last-child{border-bottom:0}
+    .device-option:hover,.device-option:focus{background:#eef7f1;outline:0}
+    .device-option-name{display:block;color:#2d4d3c;font-size:13px;line-height:1.3}
+    .device-option-id{display:block;margin-top:2px;color:#7a8f82;font-family:monospace;font-size:10px;line-height:1.2}
+    .device-empty{padding:9px 10px;color:#7a8f82;font-size:12px}
     details > summary{list-style:none}
     details > summary::-webkit-details-marker{display:none}
     details > summary::before{content:'▾';display:inline-block;width:1em;margin-right:4px;color:#2c6e49;transform:rotate(-90deg);transition:transform 0.15s ease}
@@ -114,14 +125,12 @@
     <div class="device-box">
       <div class="device-box-title">Old Device</div>
       <div>
-        <label for="oldDeviceSearch">Search old device</label>
-        <input id="oldDeviceSearch" placeholder="Search old device by name or paste device ID" />
+        <label for="oldDeviceSearch">Old device</label>
+        <div class="device-picker">
+          <input id="oldDeviceSearch" placeholder="Search by name or paste device ID" autocomplete="off" aria-controls="oldDeviceOptions" aria-expanded="false" />
+          <div id="oldDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
+        </div>
         <div id="oldSearchStatus" class="field-status"></div>
-      </div>
-
-      <div>
-        <label for="oldDevice">Old device</label>
-        <select id="oldDevice"><option value="">(loading devices...)</option></select>
       </div>
 
       <div id="oldExistsWarning" class="warn info"></div>
@@ -130,18 +139,11 @@
     <div class="device-box">
       <div class="device-box-title">New Device</div>
       <div>
-        <label for="newDeviceSearch">Search new device</label>
-        <input id="newDeviceSearch" placeholder="Search new device by name or id" />
-      </div>
-
-      <div style="margin-top:10px">
-        <label for="newDevice">New device</label>
-        <select id="newDevice"><option value="">(loading devices...)</option></select>
-      </div>
-
-      <div style="margin-top:4px">
-        <label for="newDeviceManual" class="field-note">Or paste new device ID manually</label>
-        <input id="newDeviceManual" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-family:monospace;font-size:12px" />
+        <label for="newDeviceSearch">New device</label>
+        <div class="device-picker">
+          <input id="newDeviceSearch" placeholder="Search by name or paste device ID" autocomplete="off" aria-controls="newDeviceOptions" aria-expanded="false" />
+          <div id="newDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
+        </div>
       </div>
     </div>
 
@@ -309,7 +311,7 @@
     }
 
     function clearIdErrorStyles() {
-      ['oldDevice', 'oldDeviceSearch', 'newDevice', 'newDeviceManual'].forEach(id => {
+      ['oldDeviceSearch', 'newDeviceSearch'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.remove('input-error');
       });
@@ -317,20 +319,15 @@
 
     function setIdErrorStyles() {
       clearIdErrorStyles();
-      const oldSearch = document.getElementById('oldDeviceSearch');
-      const newManual = document.getElementById('newDeviceManual');
-      const oldSelect = document.getElementById('oldDevice');
-      const newSelect = document.getElementById('newDevice');
-      const oldSource = isUuid(oldSearch.value.trim()) ? oldSearch : oldSelect;
-      const newSource = newManual.value.trim() ? newManual : newSelect;
-      oldSource.classList.add('input-error');
-      newSource.classList.add('input-error');
+      document.getElementById('oldDeviceSearch').classList.add('input-error');
+      document.getElementById('newDeviceSearch').classList.add('input-error');
     }
 
     function getSelectedIds() {
       const oldSearch = document.getElementById('oldDeviceSearch').value.trim();
-      const oldId = isUuid(oldSearch) ? oldSearch : document.getElementById('oldDevice').value;
-      const newId = document.getElementById('newDeviceManual').value.trim() || document.getElementById('newDevice').value;
+      const newSearch = document.getElementById('newDeviceSearch').value.trim();
+      const oldId = isUuid(oldSearch) ? oldSearch : deviceSelectionIds.old;
+      const newId = isUuid(newSearch) ? newSearch : deviceSelectionIds.new;
       return { oldId, newId };
     }
 
@@ -341,15 +338,62 @@
       el.style.color = tone === 'good' ? '#2c6e49' : tone === 'warn' ? '#6a5500' : '#7a8f82';
     }
 
-    function populateSelect(sel, devices) {
-      sel.innerHTML = '';
+    function setDevicePickerOpen(target, open) {
+      const input = document.getElementById(target === 'old' ? 'oldDeviceSearch' : 'newDeviceSearch');
+      if (!input || !input.parentElement) return;
+      input.parentElement.classList.toggle('open', !!open);
+      input.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function closeDevicePickers() {
+      document.querySelectorAll('.device-picker.open').forEach(picker => {
+        picker.classList.remove('open');
+        const input = picker.querySelector('input');
+        if (input) input.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    function selectDeviceOption(target, deviceId, deviceName) {
+      const input = document.getElementById(target === 'old' ? 'oldDeviceSearch' : 'newDeviceSearch');
+      if (!input) return;
+      deviceSelectionIds[target] = deviceId;
+      input.value = deviceName || deviceId;
+      setDevicePickerOpen(target, false);
+      input.dispatchEvent(new Event('change'));
+    }
+
+    function populateDeviceOptions(container, devices, target) {
+      container.innerHTML = '';
       const sorted = (devices || []).slice().sort((a, b) => {
         const aName = String((a && a.name) || (a && a.id) || '').toLowerCase();
         const bName = String((b && b.name) || (b && b.id) || '').toLowerCase();
         return aName.localeCompare(bName);
       });
+      if (!sorted.length) {
+        const empty = document.createElement('div');
+        empty.className = 'device-empty';
+        empty.textContent = 'No matching devices';
+        container.appendChild(empty);
+        return;
+      }
       sorted.forEach(d => {
-        const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; sel.appendChild(o);
+        const id = String(d && d.id ? d.id : '');
+        const name = String((d && d.name) || id);
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'device-option';
+        option.setAttribute('role', 'option');
+        const nameEl = document.createElement('span');
+        nameEl.className = 'device-option-name';
+        nameEl.textContent = name;
+        const idEl = document.createElement('span');
+        idEl.className = 'device-option-id';
+        idEl.textContent = id;
+        option.appendChild(nameEl);
+        option.appendChild(idEl);
+        option.addEventListener('mousedown', event => event.preventDefault());
+        option.addEventListener('click', () => selectDeviceOption(target, id, name));
+        container.appendChild(option);
       });
     }
 
@@ -472,6 +516,7 @@
 
     let pendingDeviceLoads = 0;
     const knownDeviceIds = new Set();
+    const deviceSelectionIds = { old: '', new: '' };
     let oldExistenceProbe = 0;
     let oldDeletedProbe = 0;
     let pendingFlowLoads = 0;
@@ -516,8 +561,7 @@
     function detectOldIdExists(Homey) {
       const probe = ++oldExistenceProbe;
       const oldSearch = document.getElementById('oldDeviceSearch').value.trim();
-      const oldSelect = document.getElementById('oldDevice').value;
-      const oldId = isUuid(oldSearch) ? oldSearch : oldSelect;
+      const oldId = isUuid(oldSearch) ? oldSearch : deviceSelectionIds.old;
       const oldIdNorm = normalizeId(oldId);
       if (!oldIdNorm) {
         updateOldExistsWarning(false, '');
@@ -809,10 +853,10 @@
               if (d && d.id) knownDeviceIds.add(normalizeId(d.id));
             });
           }
-          const oldSel = document.getElementById('oldDevice');
-          const newSel = document.getElementById('newDevice');
+          const oldOptions = document.getElementById('oldDeviceOptions');
+          const newOptions = document.getElementById('newDeviceOptions');
           if (target === 'old') {
-            populateSelect(oldSel, res);
+            populateDeviceOptions(oldOptions, res, 'old');
             const qNorm = normalizeId(q || '');
             if (qNorm) {
               const exact = Array.isArray(res) ? res.find(d => normalizeId(d && d.id) === qNorm) : null;
@@ -825,7 +869,7 @@
               setOldSearchStatus('');
             }
           }
-          else if (target === 'new') populateSelect(newSel, res);
+          else if (target === 'new') populateDeviceOptions(newOptions, res, 'new');
           pendingDeviceLoads -= 1;
           if (pendingDeviceLoads === 0) {
             appendLog('Devices loaded: ' + res.length);
@@ -1039,9 +1083,6 @@
       // --- End token handling ---
       const oldSearchEl = document.getElementById('oldDeviceSearch');
       const newSearchEl = document.getElementById('newDeviceSearch');
-      const newManualEl = document.getElementById('newDeviceManual');
-      const oldSelectEl = document.getElementById('oldDevice');
-      const newSelectEl = document.getElementById('newDevice');
       const repairModeEl = document.getElementById('repairMode');
       const enableTargetingEl = document.getElementById('enableTargeting');
       const flowSearchEl = document.getElementById('flowSearch');
@@ -1057,7 +1098,11 @@
         loadConvertibleCapabilities(Homey, capabilitySearchEl.value);
       }
       let oldTimer = null, newTimer = null;
+      oldSearchEl.addEventListener('focus', () => setDevicePickerOpen('old', true));
+      oldSearchEl.addEventListener('click', () => setDevicePickerOpen('old', true));
       oldSearchEl.addEventListener('input', (e) => {
+        deviceSelectionIds.old = isUuid(e.target.value) ? e.target.value.trim() : '';
+        setDevicePickerOpen('old', true);
         clearTimeout(oldTimer);
         oldTimer = setTimeout(() => loadDevices(Homey, e.target.value, 'old'), 300);
         if (deletedFinderBox && isUuid(e.target.value)) {
@@ -1071,7 +1116,11 @@
         clearTimeout(capabilitySearchTimer);
         capabilitySearchTimer = setTimeout(() => maybeLoadCapabilities(), 250);
       });
+      newSearchEl.addEventListener('focus', () => setDevicePickerOpen('new', true));
+      newSearchEl.addEventListener('click', () => setDevicePickerOpen('new', true));
       newSearchEl.addEventListener('input', (e) => {
+        deviceSelectionIds.new = isUuid(e.target.value) ? e.target.value.trim() : '';
+        setDevicePickerOpen('new', true);
         clearTimeout(newTimer);
         newTimer = setTimeout(() => loadDevices(Homey, e.target.value, 'new'), 300);
       });
@@ -1079,21 +1128,12 @@
       loadDevices(Homey, '', 'old');
       loadDevices(Homey, '', 'new');
       updateTargetingVisibility();
-      newManualEl.addEventListener('input', () => {
-        updateIdentityWarning();
-        if (enableTargetingEl.checked) {
-          clearTimeout(flowSearchTimer);
-          flowSearchTimer = setTimeout(() => loadFlows(Homey, flowSearchEl.value), 250);
-        }
-        clearTimeout(capabilitySearchTimer);
-        capabilitySearchTimer = setTimeout(() => maybeLoadCapabilities(), 250);
-      });
-      oldSelectEl.addEventListener('change', () => {
+      oldSearchEl.addEventListener('change', () => {
         refreshValidation(Homey);
         maybeLoadCapabilities();
         if (enableTargetingEl.checked) loadFlows(Homey, flowSearchEl.value);
       });
-      newSelectEl.addEventListener('change', () => {
+      newSearchEl.addEventListener('change', () => {
         updateIdentityWarning();
         maybeLoadCapabilities();
         if (enableTargetingEl.checked) loadFlows(Homey, flowSearchEl.value);
@@ -1204,6 +1244,15 @@
           el.innerHTML = '';
           el.appendChild(table);
         });
+      });
+
+      document.addEventListener('click', event => {
+        let node = event.target;
+        while (node) {
+          if (node.classList && node.classList.contains('device-picker')) return;
+          node = node.parentElement;
+        }
+        closeDevicePickers();
       });
 
       document.getElementById('runBtn').addEventListener('click', () => {
