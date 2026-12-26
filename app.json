@@ -1,8 +1,8 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
-  "id": "app.l4m.flowconverter",
+  "id": "app.l4m.flowconverterlab",
   "name": {
-    "en": "Flow Converter"
+    "en": "Flow Converter Lab"
   },
   "description": {
     "en": "Fixes broken flow references after re-pairing or replacing Homey devices."
@@ -38,6 +38,156 @@
     "xlarge": "assets/images/xlarge.png"
   },
   "api": {
+    "batchCapture": {
+      "method": "POST",
+      "path": "/batch-capture/",
+      "role": "owner"
+    },
+    "batchSave": {
+      "method": "POST",
+      "path": "/batch-save/",
+      "role": "owner"
+    },
+    "batchList": {
+      "method": "GET",
+      "path": "/batch-list/",
+      "role": "owner"
+    },
+    "batchLoad": {
+      "method": "GET",
+      "path": "/batch-load/",
+      "role": "owner"
+    },
+    "batchDelete": {
+      "method": "POST",
+      "path": "/batch-delete/",
+      "role": "owner"
+    },
+    "batchExport": {
+      "method": "POST",
+      "path": "/batch-export/",
+      "role": "owner"
+    },
+    "batchImport": {
+      "method": "POST",
+      "path": "/batch-import/",
+      "role": "owner"
+    },
+    "batchOpen": {
+      "method": "POST",
+      "path": "/batch-open/",
+      "role": "owner"
+    },
+    "batchState": {
+      "method": "GET",
+      "path": "/batch-state/",
+      "role": "owner"
+    },
+    "batchPreview": {
+      "method": "POST",
+      "path": "/batch-preview/",
+      "role": "owner"
+    },
+    "batchApply": {
+      "method": "POST",
+      "path": "/batch-apply/",
+      "role": "owner"
+    },
+    "batchPairInspect": {
+      "method": "POST",
+      "path": "/batch-pair-inspect/",
+      "role": "owner"
+    },
+    "batchZigbeeStart": {
+      "method": "POST",
+      "path": "/batch-zigbee-start/",
+      "role": "owner"
+    },
+    "batchFlowPreview": {
+      "method": "POST",
+      "path": "/batch-flow-preview/",
+      "role": "owner"
+    },
+    "batchRepair": {
+      "method": "POST",
+      "path": "/batch-repair/",
+      "role": "owner"
+    },
+    "zigbeeCheck": {
+      "method": "POST",
+      "path": "/zigbee-check/",
+      "role": "owner"
+    },
+    "zigbeeStart": {
+      "method": "POST",
+      "path": "/zigbee-start/",
+      "role": "owner"
+    },
+    "zigbeeStatus": {
+      "method": "POST",
+      "path": "/zigbee-status/",
+      "role": "owner"
+    },
+    "zigbeeCancel": {
+      "method": "POST",
+      "path": "/zigbee-cancel/",
+      "role": "owner"
+    },
+    "listSnapshots": {
+      "method": "GET",
+      "path": "/snapshots/",
+      "role": "owner"
+    },
+    "saveSnapshot": {
+      "method": "POST",
+      "path": "/snapshots/",
+      "role": "owner"
+    },
+    "loadSnapshot": {
+      "method": "GET",
+      "path": "/snapshot/",
+      "role": "owner"
+    },
+    "removeSnapshot": {
+      "method": "POST",
+      "path": "/remove-snapshot/",
+      "role": "owner"
+    },
+    "importSnapshot": {
+      "method": "POST",
+      "path": "/import-snapshot/",
+      "role": "owner"
+    },
+    "exportSnapshot": {
+      "method": "POST",
+      "path": "/export-snapshot/",
+      "role": "owner"
+    },
+    "previewRestore": {
+      "method": "POST",
+      "path": "/restore-preview/",
+      "role": "owner"
+    },
+    "applyRestore": {
+      "method": "POST",
+      "path": "/restore-apply/",
+      "role": "owner"
+    },
+    "backupDevices": {
+      "method": "GET",
+      "path": "/backup-devices/",
+      "role": "owner"
+    },
+    "backupDevice": {
+      "method": "GET",
+      "path": "/backup-device/",
+      "role": "owner"
+    },
+    "pairingProbe": {
+      "method": "POST",
+      "path": "/pairing-probe/",
+      "role": "owner"
+    },
     "getDevices": {
       "method": "GET",
       "path": "/devices/",

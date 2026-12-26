@@ -1,5 +1,46 @@
 'use strict';
 
+const snapshots = require('./snapshot-store');
+const restore = require('./restore');
+const transfer = require('./snapshot-transfer');
+const flowRepair = require('./restore-flows');
+const ZigbeeRecovery = require('./zigbee-recovery');
+const batchBackup = require('./batch-backup');
+const batchLibrary = require('./batch-library');
+const batchRestore = require('./batch-restore');
+const { isDeepStrictEqual } = require('node:util');
+const { createHmac, randomBytes } = require('node:crypto');
+const previewKey = randomBytes(32);
+
+function signature(...fields) {
+  return createHmac('sha256', previewKey).update(JSON.stringify(fields)).digest('hex');
+}
+
+function summary(snapshot) {
+  const { settings, ...device } = snapshot.device;
+  return { ...snapshot, device: { ...device, savedSettingKeys: Object.keys(settings) } };
+}
+
+async function present(snapshot) {
+  if (snapshot.version === 1) {
+    return snapshot;
+  }
+  const sealed = await snapshots.seal(getApp().homey.settings, snapshot);
+  return { ...summary(snapshot), sealed };
+}
+
+function unpack(value) {
+  if (!value?.sealed) {
+    return snapshots.validate(value);
+  }
+  const { sealed, ...displayed } = value;
+  const snapshot = snapshots.unseal(getApp().homey.settings, sealed);
+  if (!isDeepStrictEqual(displayed, summary(snapshot))) {
+    throw new Error('Snapshot details changed. Load the snapshot again.');
+  }
+  return snapshot;
+}
+
 // Allow app to inject its instance for reliable access.
 let __APP_INSTANCE = null;
 
@@ -118,7 +159,242 @@ function flowContainsDeviceRef(flowObj, deviceId) {
   return haystack.includes(`homey:device:${id}`);
 }
 
+async function openLabClient() {
+  const app = getApp();
+  return app._withDecryptedToken(async token => {
+    if (!token || !token.trim()) {
+      throw new Error('Save a Lab API key first.');
+    }
+    const { HomeyAPIApp } = require('homey-api');
+    class LabClient extends HomeyAPIApp {
+      async login() {
+        throw new Error('Check the Lab API key.');
+      }
+
+      call(options) {
+        return super.call({ ...options, retryAfterRefresh: true });
+      }
+    }
+    const client = new LabClient({
+      homey: { api: { getLocalUrl: () => app.homey.api.getLocalUrl() } },
+    });
+    client.__token = token;
+    return client;
+  });
+}
+
+async function withLabKey(callback) {
+  const client = await openLabClient();
+  try {
+    return await callback(client);
+  } finally {
+    client.__token = undefined;
+  }
+}
+
+const zigbee = new ZigbeeRecovery(openLabClient, {
+  setTimeout: (callback, delay) => getApp().homey.setTimeout(callback, delay),
+  clearTimeout: timer => getApp().homey.clearTimeout(timer),
+});
+let otherPairing = false;
+
+async function exclusivePairing(callback) {
+  if (otherPairing || zigbee.job) {
+    throw new Error('Finish the current pairing session first.');
+  }
+  otherPairing = true;
+  try {
+    return await callback();
+  } finally {
+    otherPairing = false;
+  }
+}
+
+function getSettings() {
+  return getApp().homey.settings;
+}
+
+async function presentBatch(batch) {
+  const flowCount = field => new Set(batch.devices.flatMap(({ snapshot }) => (snapshot[field] || []).map(flow => flow.id))).size;
+  return {
+    batch: await batchLibrary.seal(getSettings(), batch),
+    summary: {
+      createdAt: batch.createdAt,
+      flows: flowCount('flows'),
+      advancedFlows: flowCount('advancedFlows'),
+      devices: batch.devices.map(({ snapshot, dependencies, dependencyKind }) => {
+        const { id, name, driverId, settings } = snapshot.device;
+        return {
+          id, name, driverId, dependencies, dependencyKind,
+          settingsCount: settings ? Object.keys(settings).length : null,
+          warnings: snapshot.warnings,
+        };
+      }),
+    },
+  };
+}
+
 module.exports = {
+  async batchCapture({ body } = {}) {
+    return presentBatch(await withLabKey(client => batchBackup.capture(client, body?.ids, body?.includeDependencies === true)));
+  },
+  async batchSave({ body } = {}) {
+    return batchLibrary.save(getSettings(), batchLibrary.unseal(getSettings(), body?.batch));
+  },
+  async batchList() {
+    return batchLibrary.list(getSettings());
+  },
+  async batchLoad({ query } = {}) {
+    return { id: query?.id, ...await presentBatch(batchLibrary.load(getSettings(), query?.id)) };
+  },
+  async batchDelete({ body } = {}) {
+    return exclusivePairing(() => batchRestore.remove(getSettings(), body?.id));
+  },
+  async batchExport({ body } = {}) {
+    const batch = batchLibrary.unseal(getSettings(), body?.batch);
+    return { code: await transfer.exportCode(batch, body?.password) };
+  },
+  async batchImport({ body } = {}) {
+    const value = await transfer.importCode(body?.code, body?.password, batchLibrary.limit, batchLibrary.limit * 2);
+    const batch = value?.format === 'flowconverter-batch' ? value : {
+      format: 'flowconverter-batch',
+      version: 1,
+      createdAt: value?.createdAt,
+      devices: [{ snapshot: value, dependencies: [] }],
+    };
+    return presentBatch(batchBackup.validate(batch));
+  },
+  async batchOpen({ body } = {}) {
+    const settings = getSettings();
+    let id = body?.id;
+    if (id) {
+      if (body.batch && !isDeepStrictEqual(batchLibrary.load(settings, id), batchLibrary.unseal(settings, body.batch))) {
+        throw new Error('Load this backup again before restoring.');
+      }
+    } else {
+      ({ id } = await batchLibrary.save(settings, batchLibrary.unseal(settings, body?.batch)));
+    }
+    return withLabKey(client => batchRestore.read(client, settings, id));
+  },
+  async batchState({ query } = {}) {
+    return withLabKey(client => batchRestore.read(client, getSettings(), query?.sessionId));
+  },
+  async batchPreview({ body } = {}) {
+    return withLabKey(client => batchRestore.preview(client, getSettings(), body || {}));
+  },
+  async batchApply({ body } = {}) {
+    return withLabKey(client => batchRestore.apply(client, getSettings(), body || {}, exclusivePairing));
+  },
+  async batchPairInspect({ body } = {}) {
+    return exclusivePairing(() => withLabKey(client => batchRestore.inspect(client, getSettings(), body || {})));
+  },
+  async batchZigbeeStart({ body } = {}) {
+    const source = await withLabKey(client => batchRestore.sourceForRadio(client, getSettings(), body || {}));
+    if (otherPairing) {
+      throw new Error('Finish the current pairing session first.');
+    }
+    return zigbee.start(source);
+  },
+  async batchFlowPreview({ body } = {}) {
+    return withLabKey(client => batchRestore.previewFlows(client, getSettings(), body?.sessionId));
+  },
+  async batchRepair({ body } = {}) {
+    return withLabKey(client => batchRestore.repair(client, getSettings(), body || {}));
+  },
+  async zigbeeCheck({ body } = {}) {
+    const snapshot = unpack(body?.snapshot);
+    return withLabKey(client => zigbee.check(client, snapshot.device));
+  },
+  async zigbeeStart({ body } = {}) {
+    if (otherPairing) {
+      throw new Error('Finish the current pairing session first.');
+    }
+    return zigbee.start(unpack(body?.snapshot).device);
+  },
+  async zigbeeStatus({ body } = {}) {
+    return zigbee.status(body?.sessionId);
+  },
+  async zigbeeCancel({ body } = {}) {
+    return zigbee.status(body?.sessionId, true);
+  },
+  async listSnapshots() {
+    return snapshots.list(getApp().homey.settings);
+  },
+  async saveSnapshot({ body } = {}) {
+    return snapshots.save(getApp().homey.settings, unpack(body?.snapshot));
+  },
+  async loadSnapshot({ query } = {}) {
+    return present(snapshots.load(getApp().homey.settings, query?.id));
+  },
+  async removeSnapshot({ body } = {}) {
+    return snapshots.remove(getApp().homey.settings, body?.id);
+  },
+  async importSnapshot({ body } = {}) {
+    return present(snapshots.validate(await transfer.importCode(body?.json, body?.password)));
+  },
+  async exportSnapshot({ body } = {}) {
+    return { code: await transfer.exportCode(unpack(body?.snapshot), body?.password) };
+  },
+  async previewRestore({ body } = {}) {
+    const snapshot = unpack(body?.snapshot);
+    const { targetId } = body;
+    const enabled = body.repairFlows === true;
+    return withLabKey(async client => {
+      const plan = await restore.preview(client, snapshot, targetId);
+      if (plan.changedSettings?.includes('url') && snapshot.device.class === 'camera') {
+        try {
+          const stream = new URL(snapshot.device.settings.url);
+          plan.cameraEndpoint = `${stream.protocol}//${stream.host}`;
+        } catch {
+          throw new Error('The saved camera address is invalid.');
+        }
+      }
+      const items = await flowRepair.plan(client, snapshot, targetId, enabled);
+      if (enabled) {
+        plan.before.flowDigest = signature(items);
+        const advancedFlows = items.filter(item => item.advanced).length;
+        const captured = (snapshot.flows?.length || 0) + (snapshot.advancedFlows?.length || 0);
+        plan.flowPlan = {
+          flows: items.length - advancedFlows,
+          advancedFlows,
+          missingOrNoLongerReferencing: captured - items.length,
+          incompleteBackup: !snapshot.flows || !snapshot.advancedFlows,
+        };
+        plan.changed ||= items.length > 0;
+      }
+      return { ...plan, previewId: signature(snapshot, targetId, plan.before, enabled) };
+    });
+  },
+  async applyRestore({ body } = {}) {
+    const snapshot = unpack(body?.snapshot);
+    const { targetId, before } = body;
+    const enabled = body.repairFlows === true;
+    if (body.previewId !== signature(snapshot, targetId, before, enabled)) {
+      throw new Error('Preview this snapshot and target again before applying.');
+    }
+    return withLabKey(async client => {
+      const items = await flowRepair.plan(client, snapshot, targetId, enabled);
+      if (enabled && signature(items) !== before.flowDigest) {
+        throw new Error('Flows changed. Preview the restore again.');
+      }
+      const apply = () => restore.apply(client, snapshot, targetId, before);
+      const result = targetId === 'recreate' ? await exclusivePairing(apply) : await apply();
+      if (enabled) {
+        result.flowResult = await flowRepair.repair(client, items, snapshot.device.id, result.id);
+      }
+      return result;
+    });
+  },
+  async backupDevices() {
+    return withLabKey(require('./snapshot').listDevices);
+  },
+  async backupDevice({ query } = {}) {
+    return present(await withLabKey(client => require('./snapshot').snapshotDevice(client, query?.id)));
+  },
+  async pairingProbe() {
+    return exclusivePairing(() => withLabKey(require('./pairing-probe')));
+  },
+
   async getDevices({ query } = {}) {
     try {
       const q = query && query.q ? String(query.q).toLowerCase().trim() : '';
@@ -435,6 +711,8 @@ module.exports = {
     }
   },
 };
+
+Object.defineProperty(module.exports, 'closeZigbee', { value: () => zigbee.shutdown() });
 
 // Expose setter as non-enumerable so ManagerApi doesn't treat it as an HTTP endpoint.
 Object.defineProperty(module.exports, 'setApp', {

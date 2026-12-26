@@ -25,6 +25,10 @@ function safeErrorMessage(err) {
 }
 
 class FlowConverterApp extends Homey.App {
+  async onUninit() {
+    await require('./api').closeZigbee();
+  }
+
   async onInit() {
     this.log('FlowConverterApp is running');
 
