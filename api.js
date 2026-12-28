@@ -8,6 +8,7 @@ const ZigbeeRecovery = require('./zigbee-recovery');
 const batchBackup = require('./batch-backup');
 const batchLibrary = require('./batch-library');
 const batchRestore = require('./batch-restore');
+const summarizeApiKeyAccess = require('./api-key-access');
 const { isDeepStrictEqual } = require('node:util');
 const { createHmac, randomBytes } = require('node:crypto');
 const previewKey = randomBytes(32);
@@ -65,31 +66,14 @@ function getApp() {
   return __APP_INSTANCE;
 }
 
-function getHomeyApi() {
-  if (!__APP_INSTANCE) {
-    throw new Error('App instance not initialized');
-  }
-  const { HomeyAPIApp } = require('homey-api');
-  return new HomeyAPIApp({ homey: __APP_INSTANCE.homey });
-}
-
 // Wrap a callback to load/decrypt the token for the duration of homeyApi calls.
 async function withToken(callback) {
-  const app = getApp();
-  if (app._withDecryptedToken) {
-    return await app._withDecryptedToken(async (plainToken) => {
-      const { HomeyAPIApp } = require('homey-api');
-      const tempApi = new HomeyAPIApp({ homey: app.homey });
-      tempApi.__token = plainToken;
-      try {
-        return await callback(tempApi);
-      } finally {
-        tempApi.__token = undefined;
-      }
-    });
+  const client = await openPersonalApiClient();
+  try {
+    return await callback(client);
+  } finally {
+    client.__token = undefined;
   }
-  // Fallback if method not available.
-  return await callback(getHomeyApi());
 }
 
 function buildDeviceCapabilityMap(devicesObj) {
@@ -159,23 +143,23 @@ function flowContainsDeviceRef(flowObj, deviceId) {
   return haystack.includes(`homey:device:${id}`);
 }
 
-async function openLabClient() {
+async function openPersonalApiClient() {
   const app = getApp();
   return app._withDecryptedToken(async token => {
     if (!token || !token.trim()) {
-      throw new Error('Save a Lab API key first.');
+      throw new Error('Save a personal API key first.');
     }
     const { HomeyAPIApp } = require('homey-api');
-    class LabClient extends HomeyAPIApp {
+    class PersonalApiClient extends HomeyAPIApp {
       async login() {
-        throw new Error('Check the Lab API key.');
+        throw new Error('Check the saved API key.');
       }
 
       call(options) {
         return super.call({ ...options, retryAfterRefresh: true });
       }
     }
-    const client = new LabClient({
+    const client = new PersonalApiClient({
       homey: { api: { getLocalUrl: () => app.homey.api.getLocalUrl() } },
     });
     client.__token = token;
@@ -183,16 +167,7 @@ async function openLabClient() {
   });
 }
 
-async function withLabKey(callback) {
-  const client = await openLabClient();
-  try {
-    return await callback(client);
-  } finally {
-    client.__token = undefined;
-  }
-}
-
-const zigbee = new ZigbeeRecovery(openLabClient, {
+const zigbee = new ZigbeeRecovery(openPersonalApiClient, {
   setTimeout: (callback, delay) => getApp().homey.setTimeout(callback, delay),
   clearTimeout: timer => getApp().homey.clearTimeout(timer),
 }, () => getApp().homey.i18n?.getLanguage?.());
@@ -241,8 +216,18 @@ module.exports = {
   async apiKeyUpdate({ body } = {}) {
     return getApp().updateApiKey(body?.token, exclusivePairing);
   },
+  async apiKeyAccess() {
+    try {
+      const session = await withToken(client => client.sessions.getSessionMe({
+        $cache: false, $socket: false, $timeout: 5000,
+      }));
+      return summarizeApiKeyAccess(session);
+    } catch (err) {
+      return { status: err?.statusCode === 401 ? 'invalid' : 'unavailable' };
+    }
+  },
   async batchCapture({ body } = {}) {
-    return presentBatch(await withLabKey(client => batchBackup.capture(client, body?.ids, body?.includeDependencies === true)));
+    return presentBatch(await withToken(client => batchBackup.capture(client, body?.ids, body?.includeDependencies === true)));
   },
   async batchSave({ body } = {}) {
     return batchLibrary.save(getSettings(), batchLibrary.unseal(getSettings(), body?.batch), body?.name);
@@ -288,36 +273,36 @@ module.exports = {
     } else {
       ({ id } = await batchLibrary.save(settings, batchLibrary.unseal(settings, body?.batch), body?.name));
     }
-    return withLabKey(client => batchRestore.read(client, settings, id));
+    return withToken(client => batchRestore.read(client, settings, id));
   },
   async batchState({ query } = {}) {
-    return withLabKey(client => batchRestore.read(client, getSettings(), query?.sessionId));
+    return withToken(client => batchRestore.read(client, getSettings(), query?.sessionId));
   },
   async batchPreview({ body } = {}) {
-    return withLabKey(client => batchRestore.preview(client, getSettings(), body || {}));
+    return withToken(client => batchRestore.preview(client, getSettings(), body || {}));
   },
   async batchApply({ body } = {}) {
-    return withLabKey(client => batchRestore.apply(client, getSettings(), body || {}, exclusivePairing));
+    return withToken(client => batchRestore.apply(client, getSettings(), body || {}, exclusivePairing));
   },
   async batchPairInspect({ body } = {}) {
-    return exclusivePairing(() => withLabKey(client => batchRestore.inspect(client, getSettings(), body || {})));
+    return exclusivePairing(() => withToken(client => batchRestore.inspect(client, getSettings(), body || {})));
   },
   async batchZigbeeStart({ body } = {}) {
-    const source = await withLabKey(client => batchRestore.sourceForRadio(client, getSettings(), body || {}));
+    const source = await withToken(client => batchRestore.sourceForRadio(client, getSettings(), body || {}));
     if (otherPairing) {
       throw new Error('Finish the current pairing session first.');
     }
     return zigbee.start(source);
   },
   async batchFlowPreview({ body } = {}) {
-    return withLabKey(client => batchRestore.previewFlows(client, getSettings(), body?.sessionId));
+    return withToken(client => batchRestore.previewFlows(client, getSettings(), body?.sessionId));
   },
   async batchRepair({ body } = {}) {
-    return withLabKey(client => batchRestore.repair(client, getSettings(), body || {}));
+    return withToken(client => batchRestore.repair(client, getSettings(), body || {}));
   },
   async zigbeeCheck({ body } = {}) {
     const snapshot = unpack(body?.snapshot);
-    return withLabKey(client => zigbee.check(client, snapshot.device));
+    return withToken(client => zigbee.check(client, snapshot.device));
   },
   async zigbeeStart({ body } = {}) {
     if (otherPairing) {
@@ -354,7 +339,7 @@ module.exports = {
     const snapshot = unpack(body?.snapshot);
     const { targetId } = body;
     const enabled = body.repairFlows === true;
-    return withLabKey(async client => {
+    return withToken(async client => {
       const plan = await restore.preview(client, snapshot, targetId);
       if (plan.changedSettings?.includes('url') && snapshot.device.class === 'camera') {
         try {
@@ -387,7 +372,7 @@ module.exports = {
     if (body.previewId !== signature(snapshot, targetId, before, enabled)) {
       throw new Error('Preview this snapshot and target again before applying.');
     }
-    return withLabKey(async client => {
+    return withToken(async client => {
       const items = await flowRepair.plan(client, snapshot, targetId, enabled);
       if (enabled && signature(items) !== before.flowDigest) {
         throw new Error('Flows changed. Preview the restore again.');
@@ -401,10 +386,10 @@ module.exports = {
     });
   },
   async backupDevices() {
-    return withLabKey(require('./snapshot').listDevices);
+    return withToken(require('./snapshot').listDevices);
   },
   async backupDevice({ query } = {}) {
-    return present(await withLabKey(client => require('./snapshot').snapshotDevice(client, query?.id)));
+    return present(await withToken(client => require('./snapshot').snapshotDevice(client, query?.id)));
   },
 
   async getDevices({ query } = {}) {

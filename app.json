@@ -48,6 +48,11 @@
       "path": "/api-key/",
       "role": "owner"
     },
+    "apiKeyAccess": {
+      "method": "GET",
+      "path": "/api-key-access/",
+      "role": "owner"
+    },
     "batchCapture": {
       "method": "POST",
       "path": "/batch-capture/",

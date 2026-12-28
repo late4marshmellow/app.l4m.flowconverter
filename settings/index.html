@@ -103,6 +103,21 @@
     .api-setup li{padding-left:4px;margin-bottom:6px}
     .api-setup li::marker{font-weight:700;color:var(--accent)}
     .api-setup b{color:var(--ink)}
+    #apiBox[data-key-notice="error"]{--key-notice-bg:var(--rose);--key-notice-ink:var(--danger)}
+    #apiBox[data-key-notice="warning"]{--key-notice-bg:var(--cream);--key-notice-ink:var(--amber)}
+    #apiBox[data-key-notice="success"]{--key-notice-bg:var(--mint);--key-notice-ink:var(--accent)}
+    #apiBox:is([data-key-notice="error"],[data-key-notice="warning"])>summary{
+      color:var(--key-notice-ink);background:var(--key-notice-bg);border-color:var(--key-notice-ink);
+    }
+    #apiBox:is([data-key-notice="error"],[data-key-notice="warning"])>summary .icon{color:currentColor}
+    .api-key-notice{
+      padding:12px 14px;margin:0 0 16px;border-radius:9px;
+      border-inline-start:4px solid var(--key-notice-ink,var(--blue));
+      background:var(--key-notice-bg,var(--sky));color:var(--ink);
+    }
+    .api-key-notice strong{display:block;color:var(--key-notice-ink,var(--blue));font-size:15px}
+    .api-key-notice p{margin:5px 0 0}
+    .api-key-notice p:empty{display:none}
     .section-tabs{display:flex;background:var(--surface);padding:0 10px;border-radius:0 0 18px 18px;box-shadow:var(--shadow)}
     .masthead:has(.token-saved-input){border-radius:18px 18px 0 0}
     .section-tabs button,.scope-tabs button{flex:1;background:transparent;color:var(--muted);border:0}
@@ -333,12 +348,17 @@
       <details id="apiBox" open>
         <summary class="panel-summary"><svg class="icon" aria-hidden="true"><use href="#icon-key"/></svg>API key</summary>
         <div class="api-setup">
+          <div id="apiKeyPermissions" class="api-key-notice" role="status" aria-atomic="true" hidden>
+            <strong id="apiKeyPermissionTitle"></strong>
+            <p id="apiKeyPermissionDetails"></p>
+            <p id="apiKeyPermissionExtras"></p>
+          </div>
           <h2 class="device-box-title">Connect to Homey</h2>
           <p class="helper-text">Flow Converter⁺ needs a personal API key to read devices and update Flows.</p>
           <ol>
             <li>Open <a href="https://my.homey.app" target="_blank" rel="noopener">my.homey.app</a> and go to <b>Settings → API Keys</b>.</li>
             <li>Choose <b>New API Key</b> and name it <b>Flow Converter⁺</b>.</li>
-            <li>Enable only <b>Flows</b> and <b>Devices</b> so the app can update Flows and pair replacements.</li>
+            <li>Enable <b>Manage Devices</b> under <b>Devices</b> and <b>Manage and Run Flows</b> under <b>Flows</b>.</li>
             <li>Choose <b>Create</b> and copy the key. Homey only shows it once.</li>
           </ol>
           <label for="personalToken">Personal API key</label>
@@ -3216,7 +3236,48 @@ setSinglePickerOpen(false);
       const apiHint = document.getElementById('apiHint');
       const appContent = document.getElementById('appContent');
       const status = document.getElementById('apiKeyStatus');
+      const permissions = document.getElementById('apiKeyPermissions');
+      const permissionTitle = document.getElementById('apiKeyPermissionTitle');
+      const permissionDetails = document.getElementById('apiKeyPermissionDetails');
+      const permissionExtras = document.getElementById('apiKeyPermissionExtras');
       let busy = true;
+      let permissionCheck = 0;
+
+      function showPermissionNotice(level, title, details = '', extras = '') {
+        apiBox.dataset.keyNotice = level;
+        permissions.hidden = !title;
+        permissionTitle.textContent = title;
+        permissionDetails.textContent = details;
+        permissionExtras.textContent = extras;
+        if (level === 'error' || level === 'warning') apiBox.open = true;
+      }
+
+      function checkKeyPermissions() {
+        const check = ++permissionCheck;
+        showPermissionNotice('info', 'Checking API key permissions…');
+        Homey.api('GET', '/api-key-access/', null, (err, result) => {
+          if (check !== permissionCheck) return;
+
+          const replaceKey = 'Create a key with the permissions below, then use Clear token and save the new key.';
+          if (!err && result?.status === 'invalid') {
+            showPermissionNotice('error', 'Homey rejected this API key', replaceKey);
+            return;
+          }
+          if (err || result?.status !== 'checked' || !Array.isArray(result.missing) || !Array.isArray(result.extra)) {
+            showPermissionNotice('warning', 'Could not verify permissions', 'Check the key in Homey’s API Keys settings, or reopen this page to retry.');
+            return;
+          }
+
+          const unused = result.extra.length ? 'Unused permissions include ' + result.extra.join(', ') + '.' : '';
+          if (result.missing.length) {
+            showPermissionNotice('error', 'Missing full access to ' + result.missing.join(' and '), replaceKey, unused);
+          } else if (unused) {
+            showPermissionNotice('warning', 'This key has extra permissions', unused, 'For a dedicated key, select only the permissions below.');
+          } else {
+            showPermissionNotice('success', 'Devices and Flows permissions confirmed');
+          }
+        });
+      }
 
       function setTokenState(hasToken) {
         tokenInput.type = hasToken ? 'text' : 'password';
@@ -3228,8 +3289,14 @@ setSinglePickerOpen(false);
         appContent.hidden = !hasToken;
         apiHint.hidden = hasToken;
         apiBox.open = !hasToken;
-        if (hasToken) loadConverterDevices();
-        else resetBackup();
+        if (hasToken) {
+          checkKeyPermissions();
+          loadConverterDevices();
+        } else {
+          permissionCheck++;
+          showPermissionNotice('', '');
+          resetBackup();
+        }
       }
 
       function setBusy(pending) {

@@ -5,10 +5,10 @@ Flow Converter⁺ backs up devices, guides recovery for supported drivers, and r
 ## Connect to Homey
 
 1. In the Homey Web App, open **Settings → API Keys** and choose **New API Key**.
-2. Name the key **Flow Converter⁺** and grant **Flows** and **Devices** access.
+2. Name the key **Flow Converter⁺** and enable **Manage Devices** and **Manage and Run Flows**.
 3. Paste the key into the app’s **API key** section and save it.
 
-When you clear the saved key, the API key panel opens and the three tools are hidden until you save a key again. Backups stay in the library.
+The API key panel checks for missing and extra permissions when you save a key or open settings. If you need a replacement, create a new key in Homey with just the two permissions above. When you clear the saved key, the three tools are hidden until you save a key again. Backups stay in the library.
 
 ## Backup
 
