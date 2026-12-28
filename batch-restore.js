@@ -3,7 +3,7 @@
 const { createHmac, randomBytes } = require('node:crypto');
 const restore = require('./restore');
 const zigbee = require('./zigbee-identity');
-const { matchesSavedIdentity } = require('./snapshot');
+const { matchesSavedIdentity, zigbeePower } = require('./snapshot');
 const pairing = require('./pairing-runtime');
 const flows = require('./batch-flows');
 const library = require('./batch-library');
@@ -122,7 +122,10 @@ function state(id, ctx) {
   const verified = mappings(ctx);
   const rows = [...ctx.records.values()].map(entry => {
     const source = entry.snapshot.device;
-    const row = { id: source.id, name: source.name, driverId: zigbee.driverId(source) };
+    const guidedZigbee = !!zigbee.savedFingerprint(source);
+    const row = {
+      id: source.id, name: source.name, driverId: zigbee.driverId(source), power: guidedZigbee ? zigbeePower(source) : 'unknown',
+    };
     const waitingFor = dependencies(ctx, entry, verified);
     const record = ctx.progress.targets[source.id];
     if (waitingFor.length) {
@@ -142,7 +145,7 @@ function state(id, ctx) {
     return {
       ...row,
       status: entry.dependencyKind === 'homey-group' || (row.driverId === cameraDriver && !!source.settings?.url) ? 'recreate' : 'manual',
-      zigbee: !!zigbee.savedFingerprint(source),
+      zigbee: guidedZigbee,
       zwaveGuide: zwave.guide(source),
     };
   });
@@ -189,6 +192,10 @@ async function inspect(api, settings, { sessionId, sourceId }) {
     return {
       status: 'native', canCreate: false,
       message: 'Use the original app to configure this device with its mapped members, then select it here.',
+      inspection: {
+        reason: 'The backed-up device depends on other devices and needs member setup in its original app.',
+        identityFields: pairing.savedIdentityFields(snapshot.device),
+      },
     };
   }
   return pairing.inspect(api, snapshot.device);

@@ -1,532 +1,768 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <title>...</title>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <script src="/homey.js" data-origin="settings"></script>
   <style>
-    body{font-family:Segoe UI,Arial;padding:16px;background:#f6f8f7}
-    .card{background:#fff;border-radius:10px;padding:14px;border:1px solid #e3ece5;max-width:720px;margin:0 auto}
-    label{display:block;margin-bottom:6px;color:#4a6b57;font-size:13px}
-    select,input,textarea{width:100%;padding:8px;border:1px solid #d7e6dd;border-radius:6px}
-    input[type="checkbox"]{width:auto;padding:0;border:0;border-radius:0;display:inline-block !important;vertical-align:middle}
-    .panel{margin-top:10px;border:1px solid #d7e6dd;border-radius:8px;padding:10px}
-    .panel.compact{padding:8px}
-    .panel-top{margin-bottom:14px}
-    .panel-summary{font-weight:600;color:#2c6e49;cursor:pointer}
-    .helper-text{margin:8px 0 6px;color:#547365;font-size:13px}
-    .field-note{color:#888;font-size:12px}
-    .field-status{margin-top:4px;color:#7a8f82;font-size:12px}
-    .row{display:flex;gap:8px;margin-top:12px}
-    button{padding:9px 12px;border-radius:8px;border:0;font-weight:600;cursor:pointer}
-    .primary{background:#2c8b57;color:#fff}
-    .secondary{background:#eef4f0}
-    .sections button{flex:1;background:#eef4f0;color:#2c6e49}
-    .sections button[aria-pressed="true"]{background:#2c6e49;color:#fff}
-    #backupSection .row{flex-wrap:wrap}
-    #backupControls,#restoreControls,#batchControls{border:0;margin:0;padding:0;min-width:0}
-    #batchControls .multi-list label{padding:8px;margin:0;overflow-wrap:anywhere;border-bottom:1px solid #eef4f0}
-    #batchControls .multi-list small{display:block;margin-left:24px}
-    #batchControls .multi-list label:has(:checked){background:#eef7f1}
-    #batchControls input{box-sizing:border-box}
-    #batchControls .device-filters > div{flex:1;min-width:135px}
-    #batchControls .device-filters select{box-sizing:border-box}
-    #batchControls [role=status]{overflow-wrap:anywhere}
-    #backupSection textarea{box-sizing:border-box;font:12px monospace;resize:vertical;user-select:text}
-    #backupSection input[type=password]{box-sizing:border-box;margin-bottom:8px}
-    #backupSection .privacy{background:#fff6db;padding:9px;color:#6a5500;border-radius:6px}
-    #backupSection [hidden]{display:none}
-    #backupSection .confirm-box:not([hidden]){display:block;overflow-wrap:anywhere}
-    #backupSection button:disabled{opacity:.5;cursor:default}
-    #backupSection pre{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;user-select:text}
-    #backupSection pre:empty{display:none}
-    .warn{margin-top:8px;padding:8px 10px;border-radius:6px;font-size:12px;display:none}
-    .warn.error{background:#fdebec;border:1px solid #efc5c7;color:#7f1d1d}
-    .warn.info{background:#fff6db;border:1px solid #f0df9f;color:#6a5500}
-    .token-saved-input{color:#1f7a3d !important;font-weight:700;background:#ecf9f1;border-color:#97d3ae}
-    .confirm-box{margin-top:10px;padding:10px;border-radius:8px;background:#fff2f2;border:1px solid #efc5c7;color:#6f1d1d;display:none}
-    .confirm-box .title{font-weight:600;margin-bottom:6px}
-    .confirm-actions{display:flex;gap:8px;margin-top:8px}
-    .run-feedback{display:none;margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid transparent;font-size:13px;font-weight:600;line-height:1.35}
-    .run-feedback.info{display:block;background:#eef6ff;border-color:#c6dbf6;color:#133a5e}
-    .run-feedback.success{display:block;background:#e9f9ef;border-color:#bfe8cc;color:#0f5132}
-    .run-feedback.warn{display:block;background:#fff7e5;border-color:#f0df9f;color:#6a5500}
-    .run-feedback.error{display:block;background:#fdebec;border-color:#efc5c7;color:#7f1d1d}
-    .input-error{border-color:#d64545 !important;box-shadow:0 0 0 2px rgba(214,69,69,0.12)}
-    .multi-actions{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
-    .mini-btn{padding:6px 10px;border-radius:6px;border:1px solid #d7e6dd;background:#f7faf8;font-size:12px;font-weight:600;cursor:pointer}
-    .multi-count{font-size:12px;color:#547365}
-    .multi-list{margin-top:6px;border:1px solid #d7e6dd;border-radius:8px;background:#fff;max-height:220px;overflow:auto}
-    .multi-item{position:relative;display:block !important;padding:8px 10px 8px 34px;border-bottom:1px solid #eef4f0;cursor:pointer;margin-bottom:0 !important;min-height:20px}
-    .multi-item:last-child{border-bottom:0}
-    .multi-item input{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:auto;margin:0;flex:0 0 auto}
-    .multi-item span{display:block;font-size:12px;color:#2d4d3c;line-height:1.3}
-    .multi-item.disabled{background:#f8fbf9;cursor:not-allowed}
-    .multi-item.disabled span{color:#7a8f82}
-    .multi-item-note{margin-top:2px;font-size:11px;color:#9a7a1f}
-    .multi-empty{padding:10px;color:#7a8f82;font-size:12px}
-    .option-row{display:block;margin-top:10px;cursor:pointer}
-    .option-row .option-copy{display:block;min-width:0}
-    .option-row .option-head{display:flex;align-items:flex-start;gap:8px}
-    .option-row .option-title{display:block;color:#4a6b57;font-size:13px;font-weight:600;line-height:1.3}
-    .option-row .option-desc{color:#7a8f82;font-size:11px;line-height:1.3;margin-left:42px;margin-top:3px}
-    .toggle-switch{position:absolute;opacity:0;pointer-events:none}
-    .toggle-track{position:relative;flex:0 0 auto;display:inline-block;width:34px;height:20px;border-radius:10px;background:#cfd8d2;box-shadow:inset 0 1px 0 rgba(255,255,255,.55);transition:background .18s ease,box-shadow .18s ease}
-    .toggle-track::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .18s ease}
-    .toggle-switch:checked + .toggle-track{background:#2c8b57}
-    .toggle-switch:checked + .toggle-track::after{transform:translateX(14px)}
-    .toggle-switch:focus-visible + .toggle-track{box-shadow:0 0 0 2px rgba(44,139,87,.22), inset 0 1px 0 rgba(255,255,255,.55)}
-    .device-box{margin-top:12px;padding:12px;border:1px solid #d7e6dd;border-radius:10px;background:#fbfdfb}
-    .device-box-title{margin:0 0 10px;color:#2c6e49;font-size:14px;font-weight:700}
+    :root{
+      color-scheme:light dark;
+      --canvas:#eff4f5;
+      --surface:#fff;
+      --subtle:#f6f9fa;
+      --ink:#172e37;
+      --muted:#536b76;
+      --border:#dbe5e8;
+      --line:#becfd4;
+      --accent:#007564;
+      --active:#005d50;
+      --mint:#e1f6ef;
+      --danger:#ae3544;
+      --rose:#fff0f1;
+      --amber:#805100;
+      --cream:#fff5d9;
+      --blue:#235b91;
+      --sky:#e9f4ff;
+      --shadow:0 2px 5px #123b4510,0 8px 26px #123b4505;
+      --pad:clamp(15px,3vw,24px);
+    }
+    @media (prefers-color-scheme:dark){
+      :root{
+        --canvas:#10191e;
+        --surface:#19262e;
+        --subtle:#202f38;
+        --ink:#edf7f7;
+        --muted:#afc3cc;
+        --border:#31444d;
+        --line:#516773;
+        --accent:#68e2c4;
+        --active:#9ff4de;
+        --mint:#163e39;
+        --danger:#ffabb2;
+        --rose:#472933;
+        --amber:#ffda87;
+        --cream:#403520;
+        --blue:#abd4ff;
+        --sky:#1e394f;
+      }
+    }
+    *,*::before,*::after{box-sizing:border-box}
+    body{
+      margin:0;
+      padding:clamp(10px,3vw,28px);
+      background:var(--canvas);
+      color:var(--ink);
+      font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+      accent-color:var(--accent);
+      overflow-wrap:anywhere;
+    }
+    .card{max-width:820px;margin:auto}
+    .icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+    a{color:var(--accent);font-weight:600}
+    .masthead{
+      position:relative;
+      background:linear-gradient(110deg,#102e39 10%,#105357 75%,#086354);
+      color:white;
+      border-radius:18px;
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+    .brand-plus {
+    color: #65e6c4;
+    font-size: 0.65em;
+    font-weight: 800;
+    vertical-align: super;
+    margin-left: 2px;
+    line-height: 0;
+}
+    .brand{display:flex;align-items:center;gap:12px;padding:0 var(--pad);height:88px}
+    .brand h1{font-size:clamp(17px,3.6vw,24px);letter-spacing:-.04em;color:inherit;margin:0;line-height:1.2}
+    .brand .icon{height:42px;width:42px;background:#65e6c4;color:#103e41;border-radius:13px;padding:7px}
+    .lab{color:#92f4d9;border:1px solid #8debd863;background:#153e48;border-radius:5px;padding:2px 6px;font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+    .circuit{height:88px;width:min(248px,100% - 510px);position:absolute;right:154px;top:0;pointer-events:none}
+    .panel-summary{display:flex;align-items:center;gap:9px;list-style:none;cursor:pointer;font-weight:650;color:var(--ink);min-height:24px}
+    .panel-summary .icon{color:var(--accent)}
+    .panel-summary::-webkit-details-marker{display:none}
+    .panel-summary::after,.device-picker::after{
+      content:"";width:8px;height:8px;flex:none;border:solid currentColor;border-width:0 1.8px 1.8px 0;
+      margin:-4px 4px 0 auto;transform:rotate(45deg);pointer-events:none;
+    }
+    details[open]>.panel-summary::after{transform:rotate(225deg);margin-top:4px}
+    details[open]>.panel-summary{margin-bottom:12px}
+    #apiBox>summary{
+      position:absolute;right:var(--pad);top:24px;margin:0;
+      color:white;background:#092c3959;border:1px solid #ffffff4a;
+      border-radius:10px;padding:0 12px;height:40px;font-size:13px;
+    }
+    #apiBox>summary .icon{color:#a5f8e2}
+    #apiBox>summary:hover,#apiBox[open]>summary{background:#0c3840}
+    #apiBox>summary:focus-visible{outline-color:#a5f8e2}
+    .api-setup{background:var(--surface);color:var(--ink);padding:var(--pad)}
+    .api-setup ol{padding-left:22px;margin:14px 0 20px;color:var(--muted)}
+    .api-setup li{padding-left:4px;margin-bottom:6px}
+    .api-setup li::marker{font-weight:700;color:var(--accent)}
+    .api-setup b{color:var(--ink)}
+    .section-tabs{display:flex;background:var(--surface);padding:0 10px;border-radius:0 0 18px 18px;box-shadow:var(--shadow)}
+    .masthead:has(.token-saved-input){border-radius:18px 18px 0 0}
+    .section-tabs button,.scope-tabs button{flex:1;background:transparent;color:var(--muted);border:0}
+    .section-tabs button{border-radius:0;position:relative;height:56px;font-size:15px;padding:0 4px}
+    .section-tabs button[aria-selected="true"]{color:var(--accent)}
+.section-tabs button[aria-selected="true"]::after,
+.scope-tabs button[aria-selected="true"]::after{
+  content:"";position:absolute;bottom:0;left:10%;right:10%;height:3px;
+  border-radius:4px 4px 0 0;background:currentColor;
+}    .scope-tabs{display:flex;width:224px;gap:4px;border-radius:12px;background:var(--canvas);padding:4px}
+.scope-tabs button{min-height:36px;padding:6px 15px;position:relative}    .scope-tabs button[aria-selected="true"]{color:var(--accent);background:var(--surface);box-shadow:0 1px 5px #162f4221}
+    .device-box{
+      margin-top:16px;padding:var(--pad);border:1px solid var(--border);border-radius:16px;
+      background:var(--surface);box-shadow:var(--shadow);
+    }
+    .device-box-title{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:-.02em;font-weight:700;line-height:1.35;margin:0 0 16px;color:var(--ink)}
+    .device-box-title .icon{background:var(--mint);color:var(--accent);width:32px;height:32px;padding:6px;border-radius:10px}
+    .split-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+    .split-heading .device-box-title{margin:0}
+    .panel{margin-top:14px;border:1px solid var(--border);border-radius:11px;padding:12px 14px;background:var(--subtle)}
+    .helper-text,.field-status,.option-desc,.multi-count,.multi-empty,.device-empty,small{
+      color:var(--muted);font-size:13px;font-weight:400;line-height:1.5;
+    }
+    .helper-text,.field-status{margin:8px 0 12px}
+    .helper-text:last-child,.field-status:last-child{margin-bottom:0}
+    .helper-text:empty,.field-status:empty,.recovery pre:empty,.multi-list:empty{display:none}
+    .row,.confirm-actions,.multi-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
+    .multi-actions{margin:12px 0 8px}
+    .multi-count{margin-left:auto;font-weight:650;color:var(--accent)}
+    .fields,.device-filters,.device-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .device-pair{grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr)}
+    .device-pair>.icon{margin-top:31px;width:32px;height:32px;color:var(--accent);padding:5px;background:var(--mint);border-radius:50%}
+    fieldset{border:0;margin:0;padding:0;min-width:0}
+    label{display:block;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
+    :is(input,select,textarea,.option-row,button)+label:not(.option-row){margin-top:14px}
+    button,select,input,textarea{font:inherit;color:var(--ink);min-width:0;max-width:100%}
+    select,input:not([type=checkbox]),textarea{
+      display:block;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+      background-color:var(--surface);line-height:1.45;min-height:44px;
+    }
+    select{padding-right:6px;text-overflow:ellipsis}
+    input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+    textarea,pre{user-select:text;-webkit-user-select:text;resize:vertical;font:12px/1.55 ui-monospace,monospace}
+    textarea[readonly],pre{background:var(--subtle)}
+    .recovery textarea+button,.recovery input+button,.recovery input[type=password]+p{margin-top:10px}
+    input[type=checkbox]{width:17px;height:17px;margin:0 5px 0 0;vertical-align:-3px;cursor:pointer}
+    button{
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
+      min-height:42px;padding:9px 15px;border-radius:9px;border:1px solid transparent;font-weight:650;
+      font-size:13px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;
+    }
+    .primary{background:var(--accent);color:var(--surface);box-shadow:0 2px 4px #0c625126}
+    .secondary,.mini-btn{background:var(--surface);border-color:var(--line)}
+    .mini-btn{min-height:34px;padding:7px 10px;font-size:12px}
+    #removeBackup,#clearTokenBtn{color:var(--danger)}
+    .confirm-box .primary{background:var(--danger);color:var(--surface)}
+    button:disabled,input:disabled,select:disabled{opacity:.58;cursor:default;box-shadow:none}
+    select:disabled,input:disabled{background:var(--subtle)}
+    :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+    :is(input:not([type=checkbox]),select,textarea):focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--mint)}
+    @media (hover:hover){
+      .primary:enabled:hover{background:var(--active)}
+      .confirm-box .primary:enabled:hover{background:var(--danger);filter:brightness(.9)}
+      :is(.secondary,.mini-btn):enabled:hover{background:var(--subtle);border-color:var(--accent)}
+      :is(#removeBackup,#clearTokenBtn):enabled:hover{background:var(--rose);border-color:var(--danger)}
+      .section-tabs button:enabled:hover,.scope-tabs button:enabled:hover,.panel-summary:hover{color:var(--accent)}
+      .multi-list label:has(input:enabled):hover{background:var(--subtle)}
+    }
+    .option-row{position:relative;cursor:pointer;margin:14px 0}
+    .option-head{display:flex;align-items:center;gap:12px}
+    .option-title{font-size:14px;line-height:1.4}
+    .option-desc{margin:3px 0 0 0}
+    .option-copy{padding-right:54px}
+    input.toggle-switch{position:absolute;right:0;opacity:0;margin:0}
+    .toggle-track{position:absolute;right:0;top:0;width:38px;height:22px;border-radius:12px;background:#879da5}
+    .toggle-track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #10242e33}
+    .toggle-switch:checked+.toggle-track{background:var(--accent)}
+    .toggle-switch:checked+.toggle-track::after{transform:translateX(16px);background:var(--surface)}
+    .toggle-switch:focus-visible+.toggle-track{outline:2px solid var(--accent);outline-offset:3px}
+    .run-options>.option-row{margin:0;padding:14px 0;border-bottom:1px solid var(--border)}
+    .run-options>.option-row .toggle-track{top:14px}
+    .run-options>.device-box-title{margin-bottom:2px}
     .device-picker{position:relative}
-    .device-picker::after{content:"▾";position:absolute;right:10px;top:8px;color:#547365;font-size:14px;pointer-events:none}
-    .device-picker input{padding-right:28px}
-    .device-options{position:absolute;z-index:20;left:0;right:0;top:100%;display:none;max-height:220px;overflow-y:auto;margin-top:2px;border:1px solid #d7e6dd;border-radius:6px;background:#fff;box-shadow:0 3px 8px rgba(25,70,42,.14)}
+    .device-picker::after{position:absolute;right:12px;top:50%;color:var(--muted);margin-top:-6px}
+    .device-picker input:not([type=checkbox]){padding-right:32px;text-overflow:ellipsis}
+    .device-options{position:absolute;z-index:20;left:0;right:0;top:100%;display:none;max-height:240px;overflow-y:auto;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 6px 18px #0d28332b}
     .device-picker.open .device-options{display:block}
-    .device-option{display:block;width:100%;padding:8px 10px;border:0;border-bottom:1px solid #eef4f0;background:#fff;text-align:left;cursor:pointer}
-    .device-option:last-child{border-bottom:0}
-    .device-option:hover,.device-option:focus{background:#eef7f1;outline:0}
-    .device-option-name{display:block;color:#2d4d3c;font-size:13px;line-height:1.3}
-    .device-option-id{display:block;margin-top:2px;color:#7a8f82;font-family:monospace;font-size:10px;line-height:1.2}
-    .device-empty{padding:9px 10px;color:#7a8f82;font-size:12px}
-    details > summary{list-style:none}
-    details > summary::-webkit-details-marker{display:none}
-    details > summary::before{content:'▾';display:inline-block;width:1em;margin-right:4px;color:#2c6e49;transform:rotate(-90deg);transition:transform 0.15s ease}
-    details[open] > summary::before{transform:rotate(0deg)}
-    #log{background:#0f2418;color:#dcf7e8;padding:10px;border-radius:8px;margin-top:12px;max-height:500px;min-height:200px;overflow:auto;border:1px solid #1a3a24;font-family:monospace;font-size:12px;resize:vertical;user-select:text;-webkit-user-select:text;-moz-user-select:text;width:100%;box-sizing:border-box}
+    .device-option,.multi-list label{display:block;padding:10px 12px;margin:0;width:100%;border:0;border-bottom:1px solid var(--border);border-radius:0;background:var(--surface);text-align:left}
+    .device-option:last-child,.multi-list label:last-child{border:0}
+    .device-option:hover,.device-option:focus,.multi-list label:has(:checked){background:var(--mint)}
+    .device-option-name,.device-option-id,.multi-list small,.multi-item span{display:block}
+    .device-option-id{color:var(--muted);margin-top:4px;font:11px/1.4 ui-monospace,monospace}
+    .multi-list{margin-top:8px;border:1px solid var(--border);border-radius:10px;max-height:264px;overflow:auto}
+    .multi-list label{position:relative}
+    .multi-list label:has(input:enabled){cursor:pointer}
+    .multi-list :is(label:has(input),.multi-item){padding-left:40px}
+    .multi-list input{position:absolute;left:12px;top:12px}
+    .multi-list small{margin-top:2px;font-size:12px}
+    .multi-list label.disabled{background:var(--subtle);color:var(--muted);cursor:default}
+    .multi-item-note{font-size:12px;color:var(--amber)}
+    .multi-empty,.device-empty{padding:12px}
+    #mappingControls{display:flex;flex-direction:column;gap:8px}
+    #mappingControls>div{display:flex;align-items:center;gap:8px}
+    #mappingControls button{padding:6px 10px}
+    #orphanResults{overflow:auto;color:var(--muted)}
+    #orphanResults tr{border-bottom:1px solid var(--border)}
+    #backupSection :is(#batchFilePanel,#snapshotActions){
+      padding:var(--pad) 0 0;border:none;border-top:1px solid var(--border);border-radius:0;box-shadow:none;
+    }
+    .restore-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;padding:14px;background:var(--mint);border-radius:12px;color:var(--accent)}
+    .restore-title h2{margin:0;font-size:16px}
+    .restore-kind,.restore-state{display:inline-block;padding:3px 8px;border-radius:7px;font-size:12px;font-weight:650}
+    .restore-kind{background:var(--accent);color:var(--surface)}
+    .restore-state{margin-left:8px;background:var(--sky);color:var(--blue)}
+    .restore-state[data-state=manual]{background:var(--cream);color:var(--amber)}
+    .restore-state[data-state=restored]{background:var(--mint);color:var(--accent)}
+    .restore-state[data-state=waiting]{background:var(--canvas);color:var(--muted)}
+    .snapshot-counts{display:grid;grid-template-columns:repeat(3,1fr);background:var(--subtle);padding:12px 0;border-radius:10px}
+    .snapshot-counts div{display:flex;flex-direction:column-reverse;justify-content:flex-end;text-align:center;padding:0 6px}
+    .snapshot-counts div+div{border-left:1px solid var(--line)}
+    .snapshot-counts dt{font-size:12px;color:var(--muted)}
+    .snapshot-counts dd{margin:0;color:var(--accent);font-size:20px;font-weight:700}
+    .pairing-check dl{margin:8px 0 0;font-size:13px}
+    .pairing-check dl>div+div{margin-top:6px}
+    .pairing-check dt{font-weight:650;color:var(--muted)}
+    .pairing-check dd{margin:2px 0 0;overflow-wrap:anywhere}
+    #batchReviewSummary{white-space:pre-line}
+    #batchSession{counter-reset:step}
+    .restore-step{margin-top:20px;padding-top:20px;border-top:1px solid var(--border)}
+    .restore-step h3::before{
+      counter-increment:step;content:counter(step);display:grid;place-items:center;flex:none;
+      width:28px;height:28px;border-radius:50%;font-size:14px;color:var(--accent);background:var(--mint);
+    }
+    progress{display:block;width:100%;height:12px}
+    .restore-progress{font-weight:700;margin:10px 0}
+    .pairing-instructions{margin-top:12px;padding:12px;background:var(--mint);border-radius:10px}
+    .pairing-instructions p{margin:6px 0 0;white-space:pre-wrap;font-size:13px}
+    .pairing-instructions img{display:block;width:auto;max-width:min(100%,220px);max-height:160px;margin:8px auto 0;object-fit:contain}
+    [hidden]{display:none!important}
+    pre{max-height:320px;overflow:auto;white-space:pre-wrap;padding:12px;border-radius:9px}
+    .warn,.confirm-box,.run-feedback,.privacy,.recovery [role=status]:not(:empty){margin-top:12px;padding:12px 14px;border-radius:10px;font-size:13px}
+    .warn,.confirm-box,.run-feedback{display:none}
+    .recovery .confirm-box:not([hidden]),.run-feedback:not(:empty){display:block}
+    .recovery [role=status]:not(:empty),.run-feedback.info{background:var(--sky);color:var(--blue)}
+    .confirm-box,.warn.error,.run-feedback.error{background:var(--rose);color:var(--danger)}
+    .confirm-box .title,.run-feedback{font-weight:650}
+    .privacy,.warn.info,.run-feedback.warn{background:var(--cream);color:var(--amber)}
+    .run-feedback.success,input.token-saved-input:disabled{background:var(--mint);color:var(--accent);opacity:1}
+    .device-picker input.input-error{border-color:var(--danger);box-shadow:0 0 0 3px var(--rose)}
+    #log{background:#112d36;color:#d6fcf2;min-height:144px;max-height:500px;padding:14px;border:0}
+    @media (prefers-reduced-motion:no-preference){
+      button,.toggle-track,.toggle-track::after,.panel-summary::after{transition:background-color .16s,color .16s,transform .16s}
+    }
+    @media (max-width:680px){
+      .circuit{display:none}
+      .fields,.device-pair{grid-template-columns:minmax(0,1fr)}
+      .device-pair{gap:10px}
+      .device-pair>.icon{display:none}
+      .device-box{margin-top:12px}
+      .scope-tabs{width:100%}
+      select,input:not([type=checkbox]){font-size:16px}
+      .section-tabs{padding:0 4px}
+      .section-tabs button{font-size:13px;gap:5px}
+      .row>button,.confirm-actions>button{flex:1 1 auto}
+      .device-filters{gap:8px}
+      #mappingControls>div:has(select){display:grid;grid-template-columns:minmax(0,1fr) auto}
+      #mappingControls span{display:none}
+      #mappingControls button{grid-column:2;grid-row:1/3}
+    }
+    @media (max-width:480px){
+      .brand{height:70px;gap:7px}
+      .brand .icon{width:32px;height:32px;border-radius:10px;padding:5px}
+      #apiBox>summary{top:16px;height:38px;padding:0 9px;gap:6px;font-size:12px}
+      #apiBox>summary .icon{display:none}
+      .section-tabs button{height:60px;flex-direction:column;gap:3px;font-size:12px}
+      .multi-actions .mini-btn{flex:auto}
+      .multi-count{width:100%}
+      .device-filters{grid-template-columns:minmax(0,1fr)}
+      .device-box-title{font-size:16px}
+      .option-desc{font-size:12px}
+    }
+    @media (max-width:375px){
+      .brand .icon{display:none}
+      .brand h1{font-size:16px}
+      .lab{font-size:9px}
+      #apiBox>summary::after{display:none}
+    }
   </style>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="icon-flow" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.6"/><rect x="15" y="14" width="6" height="6" rx="1.6"/><path d="M9 7h7a2 2 0 0 1 2 2v5M15 17H8a2 2 0 0 1-2-2v-5"/></symbol>
+    <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m12 11 9-9m-5 5 3 3m0-6 3 3"/></symbol>
+    <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M3 7h18l-4-4m4 14H3l4 4"/></symbol>
+    <symbol id="icon-backup" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-9.8 7 7 0 0 1 13.4 1.4 4.3 4.3 0 0 1-.4 8.5M12 21V10m-4 4 4-4 4 4"/></symbol>
+    <symbol id="icon-restore" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
+    <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 0 1 15-4M21 20v-6h-6m6 0a9 9 0 0 1-15 4"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="M6 4.5a1 1 0 0 1 1.5-.86l13 7.5a1 1 0 0 1 0 1.72l-13 7.5A1 1 0 0 1 6 19.5Z"/></symbol>
+    <symbol id="icon-log" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 18v-8h10v8M8 3v5h7V3"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4 0v-7"/></symbol>
+    <symbol id="icon-import" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h4"/></symbol>
+    <symbol id="icon-devices" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="M8 8h8M8 12h2m2 5h.01"/></symbol>
+    <symbol id="icon-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7a7 7 0 0 0 0 10m8 0a7 7 0 0 0 0-10M5 4a11 11 0 0 0 0 16m14 0a11 11 0 0 0 0-16"/></symbol>
+  </svg>
   <div class="card">
-    <details id="apiBox" open class="panel panel-top">
-      <summary class="panel-summary">🔑 API Key (required for writing flows)</summary>
-      <p class="helper-text">
-        Homey requires a user-level API key to read and update flows.<br><br>
-        <b>How to create one:</b><br>
-        1. Open <a href="https://my.homey.app" target="_blank" style="color:#2c8b57">my.homey.app</a> in your browser<br>
-        2. Go to <b>Settings → API Keys</b><br>
-        3. Click <b>New API Key</b>, give it a name (e.g. <i>Flow Converter</i>)<br>
-        4. Enable exactly these two permissions:<br>
-        &nbsp;&nbsp;&nbsp;• <b>Flows</b> — needed to read and update your flows<br>
-        &nbsp;&nbsp;&nbsp;• <b>Devices</b> — needed to inspect devices and test pairing<br>
-        5. Click <b>Create</b>, then copy the key (it's only shown once)<br>
-        6. Paste it below and click <b>Save and encrypt token</b>
-      </p>
-      <input id="personalToken" type="password" placeholder="Paste your API key here" style="margin-bottom:6px" />
-      <div class="row" style="margin-top:6px">
-        <button id="saveTokenBtn" class="primary">Save and encrypt token</button>
-        <button id="clearTokenBtn" class="secondary">Clear token</button>
+    <header class="masthead">
+      <div class="brand">
+        <svg class="icon" aria-hidden="true"><use href="#icon-flow"/></svg>
+<h1>Flow Converter<sup class="brand-plus">+</sup></h1>
       </div>
-      <div id="apiHint" class="warn info" style="margin-top:10px;display:none">
-        Save an API key to open Converter and Backup &amp; Restore.
-      </div>
-    </details>
-
-    <div id="appContent" style="display:none">
-    <div class="row sections" role="group" aria-label="Tools">
-      <button id="converterTab" aria-pressed="true" aria-controls="converterSection">Converter</button>
-      <button id="backupTab" aria-pressed="false" aria-controls="backupSection">Backup &amp; Restore</button>
-    </div>
-    <section id="converterSection" aria-labelledby="converterTab">
-    <div style="margin-top:10px">
-      <label for="repairMode">Repair mode</label>
-      <select id="repairMode">
-        <option value="standard" selected>Standard replace</option>
-        <option value="unavailable">Unavailable cards only</option>
-        <option value="broken">Broken variables only</option>
-      </select>
-      <label for="conversionMode" style="margin-top:10px">Conversion mode</label>
-      <select id="conversionMode">
-        <option value="full_swap">Device swap only</option>
-        <option value="full_swap_with_mapping" selected>Device swap + capability mapping</option>
-        <option value="mapped_capabilities_only">Move mapped capabilities only</option>
-      </select>
-      <div class="helper-text">Device swap + mapping moves matching capabilities unchanged and translates explicit mappings. Mapped-capabilities-only moves only explicitly mapped variable tokens and intentionally leaves other old-device references in place.</div>
-    </div>
-
-    <details id="deletedFinderBox" class="panel">
-      <summary class="panel-summary">🔍 Find deleted devices in flows</summary>
-      <p class="helper-text">
-        Scans all flows for device UUIDs that no longer exist. Click a result to fill the <b>old device search</b> field below.
-      </p>
-      <button id="scanOrphansBtn" class="secondary" style="margin-bottom:8px">Scan now</button>
-      <div id="orphanResults" style="font-size:13px;color:#547365"></div>
-    </details>
-
-    <div class="device-box">
-      <div class="device-box-title">Old Device</div>
-      <div>
-        <label for="oldDeviceSearch">Old device</label>
-        <div class="device-picker">
-          <input id="oldDeviceSearch" placeholder="Search by name or paste device ID" autocomplete="off" aria-controls="oldDeviceOptions" aria-expanded="false" />
-          <div id="oldDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
-        </div>
-        <div id="oldSearchStatus" class="field-status"></div>
-      </div>
-
-      <div id="oldExistsWarning" class="warn info"></div>
-    </div>
-
-    <div class="device-box">
-      <div class="device-box-title">New Device</div>
-      <div>
-        <label for="newDeviceSearch">New device</label>
-        <div class="device-picker">
-          <input id="newDeviceSearch" placeholder="Search by name or paste device ID" autocomplete="off" aria-controls="newDeviceOptions" aria-expanded="false" />
-          <div id="newDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
-        </div>
-      </div>
-    </div>
-
-    <div id="sameIdWarning" class="warn error"></div>
-
-    <label class="option-row" for="softRun">
-      <div class="option-copy">
-        <div class="option-head">
-          <input id="softRun" class="toggle-switch" type="checkbox" checked />
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span class="option-title">Soft run (preview)</span>
-        </div>
-      </div>
-    </label>
-
-    <label class="option-row" for="allowAmbiguousMerge">
-      <div class="option-copy">
-        <div class="option-head">
-          <input id="allowAmbiguousMerge" class="toggle-switch" type="checkbox" />
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span class="option-title">Allow both old and new IDs in the same flow</span>
-        </div>
-        <div class="option-desc">When off, those flows are skipped so you can review them safely before applying changes.</div>
-      </div>
-    </label>
-
-    <label class="option-row" for="allowClassMismatch">
-      <div class="option-copy">
-        <div class="option-head">
-          <input id="allowClassMismatch" class="toggle-switch" type="checkbox" />
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span class="option-title">Allow class mismatch (override safety guard)</span>
-        </div>
-        <div class="option-desc">By default, conversion is blocked if old/new devices are different classes (for example light vs sensor).</div>
-      </div>
-    </label>
-
-    <label class="option-row" for="enableTargeting">
-      <div class="option-copy">
-        <div class="option-head">
-          <input id="enableTargeting" class="toggle-switch" type="checkbox" />
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span class="option-title">ENABLE ADVANCED SETTINGS</span>
-        </div>
-        <div class="option-desc">KEEP THIS OFF FOR NORMAL RUNS. USE ONLY IF YOU KNOW WHAT YOU ARE DOING.</div>
-      </div>
-    </label>
-
-    <div id="targetingPanel" style="display:none">
-      <details class="panel compact">
-        <summary class="panel-summary">Capability translating/mapping</summary>
-        <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Translate specific capabilities from the old device to different capabilities on the new device (e.g., convert `button_up` to `button_1`). Enables cross-capability repairs. Capability targeting is disabled when a mapping mode is active to prevent conflicting rules.</p>
-        <label class="option-row" for="capabilityMappingOnlyUnmatched" style="margin-top:6px">
-          <div class="option-copy">
-            <div class="option-head">
-              <input id="capabilityMappingOnlyUnmatched" class="toggle-switch" type="checkbox" />
-              <span class="toggle-track" aria-hidden="true"></span>
-              <span class="option-title">Show only unmatched capabilities</span>
-            </div>
-            <div class="option-desc">Hide matching capabilities from both device lists.</div>
-          </div>
-        </label>
-        <div style="margin-top:10px">
-          <div id="mappingControls" style="display:flex; flex-direction:column; gap:8px;"></div>
-          <button type="button" id="addMappingBtn" class="mini-btn" style="margin-top:8px">+ Add mapping</button>
-        </div>
-      </details>
-
-      <details class="panel compact">
-        <summary class="panel-summary">Flow targeting</summary>
-        <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Manually select explicit flows to be processed by the converter. Excluded flows will be completely skipped regardless of matching devices.</p>
-        <div style="margin-top:10px">
-          <label for="flowSearch" style="color:#547365">Find flows to include</label>
-          <input id="flowSearch" placeholder="Search flow name or ID" />
-          <div class="multi-actions">
-            <button type="button" id="flowSelectAllBtn" class="mini-btn">Select all shown</button>
-            <button type="button" id="flowClearBtn" class="mini-btn">Clear all selected</button>
-            <span id="flowSelectedCount" class="multi-count">Selected: 0</span>
-          </div>
-          <div id="flowScopeSelect" class="multi-list"></div>
-          <div style="margin-top:4px;color:#7a8f82;font-size:12px">
-            Only flows that reference selected old/new IDs are listed. Selections are preserved across searches.
-          </div>
-        </div>
-      </details>
-
-      <details class="panel compact" id="capabilityTargetingPanel">
-        <summary class="panel-summary">Capability targeting</summary>
-        <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Selectively allow only certain device capabilities to be converted while leaving unselected capabilities alone. Disabled automatically if translating/mapping is used.</p>
-        <div id="capabilityTargetingDisabledMsg" class="warn info" style="display:none; margin-top:8px;">Capability targeting is disabled because Capability mapping/translation rules are active above.</div>
-        <div id="capabilityTargetingContent" style="margin-top:10px">
-          <label for="capabilitySearch" style="color:#547365">Find old-device token capabilities</label>
-          <input id="capabilitySearch" placeholder="Search capability ID" />
-          <label class="option-row" for="capabilityOnlyBroken" style="margin-top:6px">
-            <div class="option-copy">
-              <div class="option-head">
-                <input id="capabilityOnlyBroken" class="toggle-switch" type="checkbox" />
-                <span class="toggle-track" aria-hidden="true"></span>
-                <span class="option-title">Show only not working capabilities</span>
-              </div>
-            </div>
-          </label>
-          <div class="multi-actions">
-            <button type="button" id="capabilitySelectAllBtn" class="mini-btn">Select all shown</button>
-            <button type="button" id="capabilityClearBtn" class="mini-btn">Clear all selected</button>
-            <span id="capabilitySelectedCount" class="multi-count">Selected: 0</span>
-          </div>
-          <div id="capabilitySelect" class="multi-list"></div>
-          <div style="margin-top:4px;color:#7a8f82;font-size:12px">
-            Full list shows all capabilities found for the selected old device ID. Enable "Show only not working capabilities" to focus on broken variable-token capabilities. Entries not supported by the selected new device are shown but disabled.
-          </div>
-        </div>
-      </details>
-    </div>
-
-    <div class="row">
-      <button id="runBtn" class="primary">Run</button>
-      <button id="refreshBtn" class="secondary">Refresh devices</button>
-      <button id="copyLogBtn" class="secondary">Copy log</button>
-    </div>
-
-    <div id="runFeedback" class="run-feedback" aria-live="polite"></div>
-
-    <div id="applyConfirmBox" class="confirm-box">
-      <div class="title">Apply changes now?</div>
-      <div>This operation is irreversible. Flows will be updated immediately on Homey, at your own risk.</div>
-      <div style="margin-top:4px">Run Preview first and review skipped/ambiguous flow warnings before applying.</div>
-      <div class="confirm-actions">
-        <button id="confirmApplyBtn" class="primary">Confirm Apply</button>
-        <button id="cancelApplyBtn" class="secondary">Cancel</button>
-      </div>
-    </div>
-
-    <textarea id="log" readonly>Ready.</textarea>
-    </section>
-    <section id="backupSection" aria-labelledby="backupTab" hidden>
-      <div class="row sections" role="group" aria-label="Backup scope">
-        <button id="singleMode" aria-controls="singleSection" aria-pressed="true">Single device</button>
-        <button id="batchMode" aria-controls="batchControls" aria-pressed="false">Multiple devices</button>
-      </div>
-      <fieldset id="batchControls" hidden>
-        <p class="helper-text privacy" id="batchZwaveWarning"><strong>Z-Wave public test.</strong> Physical inclusion and security prompts have not been tested. Feedback on Z-Wave pairing and restore is welcome.</p>
-        <div class="device-box">
-          <h2 class="device-box-title">Back up devices together</h2>
-          <label for="batchFilter">Filter by name or ID</label>
-          <input type="search" id="batchFilter">
-          <div class="row device-filters">
-            <div>
-              <label for="batchAppFilter">App</label>
-              <select id="batchAppFilter"><option value="">All apps</option></select>
-            </div>
-            <div>
-              <label for="batchTechFilter">Technology</label>
-              <select id="batchTechFilter"><option value="">All technologies</option></select>
-            </div>
-          </div>
-          <div class="multi-actions">
-            <button id="batchSelect" class="mini-btn">Select shown</button>
-            <button id="batchClear" class="mini-btn">Clear all</button>
-            <button id="batchRefresh" class="mini-btn">Refresh devices</button>
-            <span class="multi-count" id="batchCount"></span>
-          </div>
-          <div id="batchDevices" class="multi-list"></div>
-          <p id="batchEmpty" class="helper-text" hidden>No devices match these filters.</p>
-          <label class="option-row"><input type="checkbox" id="batchDependencies" checked> Include devices these depend on</label>
-          <button class="primary" id="batchCapture" disabled>Create backup</button>
-          <p id="batchCaptureStatus" class="helper-text" role="status"></p>
-        </div>
-        <div class="device-box">
-          <h2 class="device-box-title">Load a backup</h2>
-          <label for="batchSaved">Saved on Homey</label>
-          <select id="batchSaved"></select>
+      <svg class="circuit" viewBox="0 0 248 88" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <g stroke="#60eec6" opacity=".38" stroke-width="1.4">
+          <path d="M9 60h50q9 0 9-9V34q0-9 9-9h43q9 0 9 9v20q0 9 9 9h49q9 0 9-9V37q0-9 9-9h30"/>
+          <path d="M46 4v12q0 9 9 9h13m0 33v14q0 9 9 9h14M172 64v20m0-64v8q0 9 9 9h15" stroke-dasharray="3 5"/>
+          <circle cx="6" cy="60" r="3"/><circle cx="238" cy="28" r="3"/>
+        </g>
+        <g stroke="#86f4d7" fill="#0f5153" stroke-width="1.7">
+          <circle cx="68" cy="48" r="5"/><circle cx="196" cy="46" r="5"/>
+          <rect x="107" y="22" width="44" height="44" rx="13" fill="#176861"/>
+          <path d="m117 43 12-10 12 10m-21-2v13h6v-7h6v7h6V41"/>
+        </g>
+      </svg>
+      <details id="apiBox" open>
+        <summary class="panel-summary"><svg class="icon" aria-hidden="true"><use href="#icon-key"/></svg>API key</summary>
+        <div class="api-setup">
+          <h2 class="device-box-title">Connect to Homey</h2>
+          <p class="helper-text">Flow Converter⁺ needs a personal API key to read devices and update Flows.</p>
+          <ol>
+            <li>Open <a href="https://my.homey.app" target="_blank" rel="noopener">my.homey.app</a> and go to <b>Settings → API Keys</b>.</li>
+            <li>Choose <b>New API Key</b> and name it <b>Flow Converter⁺</b>.</li>
+            <li>Enable only <b>Flows</b> and <b>Devices</b> so the app can update Flows and pair replacements.</li>
+            <li>Choose <b>Create</b> and copy the key. Homey only shows it once.</li>
+          </ol>
+          <label for="personalToken">Personal API key</label>
+          <input id="personalToken" type="password" placeholder="Paste your API key here" autocomplete="off" />
           <div class="row">
-            <button class="secondary" id="batchLoad" disabled>Load</button>
-            <button class="secondary" id="batchList">Refresh list</button>
-            <button class="secondary" id="batchDelete" disabled>Delete backup</button>
+            <button id="saveTokenBtn" class="primary" disabled>Save and encrypt token</button>
+            <button id="clearTokenBtn" class="secondary" hidden>Clear token</button>
           </div>
-          <div id="batchDeleteConfirmation" class="confirm-box" hidden>
-            <div class="title">Are you sure you want to delete this backup?</div>
-            <div id="batchDeletePrompt"></div>
-            <div>This permanently deletes the saved backup and its restore progress from Homey.</div>
-            <div class="confirm-actions">
-              <button class="secondary" id="batchDeleteCancel">Cancel</button>
-              <button class="primary" id="batchDeleteConfirm">Delete backup</button>
-            </div>
-          </div>
-          <details class="panel">
-            <summary class="panel-summary">Import a transfer code</summary>
-            <label for="batchImportText">Paste a multi-device transfer code</label>
-            <textarea id="batchImportText" rows="4" autocomplete="off" spellcheck="false"></textarea>
-            <label for="batchImportPassword">Password for protected codes only</label>
-            <input id="batchImportPassword" type="password" autocomplete="off">
-            <button class="secondary" id="batchImport">Validate and load</button>
-          </details>
-          <p id="batchLoadStatus" class="helper-text" role="status"></p>
-        </div>
-        <div id="batchLoaded" hidden>
-          <div class="device-box">
-            <h2 id="batchHeading" class="device-box-title"></h2>
-            <div class="multi-list" id="batchSummary"></div>
-            <p class="helper-text">Uninstalling this app deletes local backups. Keep a private transfer code elsewhere.</p>
-            <div class="row">
-              <button id="batchSave" class="secondary">Save on Homey</button>
-              <button id="batchOpen" class="primary">Open or resume restore</button>
-            </div>
-            <details class="panel">
-              <summary class="panel-summary">Export transfer code</summary>
-              <label for="batchPassword">Optional password</label>
-              <input type="password" id="batchPassword" autocomplete="new-password">
-              <p class="helper-text privacy">Without a password anyone can read the code, including private settings and camera credentials.</p>
-              <label><input id="batchConsent" type="checkbox"> Allow export without a password</label>
-              <button id="batchExport" class="secondary">Copy transfer code</button>
-              <div id="batchCodeBox" hidden>
-                <label for="batchCode">Private transfer code</label>
-                <textarea id="batchCode" readonly rows="4" autocomplete="off" spellcheck="false"></textarea>
-                <button class="secondary" id="batchHideCode">Clear displayed code</button>
-              </div>
-            </details>
-            <p id="batchFileStatus" class="helper-text" role="status"></p>
-          </div>
-          <div id="batchSession" class="device-box" hidden>
-            <h2 class="device-box-title">Restore devices</h2>
-            <p class="helper-text">Select ready devices to preview together. Leave other devices pending. Refresh after pairing replacements.</p>
-            <div class="multi-actions">
-              <button id="batchReady" class="mini-btn">Select ready devices</button>
-              <button id="batchNone" class="mini-btn">Clear selection</button>
-              <button id="batchState" class="mini-btn">Refresh progress</button>
-            </div>
-            <div id="batchRows" class="multi-list"></div>
-            <div class="row"><button id="batchPreview" class="primary" disabled>Preview selected</button></div>
-            <details class="panel">
-              <summary class="panel-summary">Pair a missing device or select a replacement</summary>
-              <label for="batchSource">Original device</label>
-              <select id="batchSource"></select>
-              <p class="helper-text" id="batchPairStatus" role="status" style="white-space:pre-wrap"></p>
-              <div id="batchRadio" hidden>
-                <p class="helper-text privacy">This may open the Zigbee network for up to 90 seconds. Keep this page open and pair only the original device when prompted.</p>
-                <button class="secondary" id="batchZigbee">Start Zigbee pairing</button>
-              </div>
-              <button class="secondary" id="batchInspect" hidden>Open original driver to check pairing options</button>
-              <button class="secondary" id="batchPairPreview" hidden>Preview pairing</button>
-              <p class="helper-text">Alternatively use Add Device in Homey through the original app, refresh progress, then select your replacement below.</p>
-              <label for="batchTarget">Paired replacement</label>
-              <select id="batchTarget"></select>
-              <button id="batchManual" class="secondary" disabled>Preview this replacement</button>
-            </details>
-            <p class="helper-text">Repair existing Flows after restoring the relevant devices. Review the mappings above before proceeding.</p>
-            <button class="secondary" id="batchRepair">Repair Flow references</button>
-            <div id="batchReview" class="confirm-box" hidden>
-              <div id="batchPrompt"></div>
-              <pre id="batchChanges"></pre>
-              <div id="batchCredentials" hidden>
-                <p class="helper-text">The original driver will receive these credentials for this pairing attempt.</p>
-                <label for="batchUsername">Username</label>
-                <input id="batchUsername" autocomplete="off">
-                <label for="batchCredential">Password</label>
-                <input type="password" id="batchCredential" autocomplete="off">
-              </div>
-              <div class="row">
-                <button class="primary" id="batchConfirm">Confirm restore</button>
-                <button class="secondary" id="batchCancel">Cancel</button>
-              </div>
-            </div>
-            <p class="helper-text" role="status" id="batchStatus"></p>
-            <pre id="batchResult"></pre>
+          <p id="apiKeyStatus" class="helper-text" role="status"></p>
+          <div id="apiHint" class="helper-text">
+            Save an API key to open Converter, Backup, and Restore.
           </div>
         </div>
-      </fieldset>
-      <div id="batchStopControls" class="panel" hidden>
-        <button id="batchStop" class="secondary">Stop after this device</button>
-        <p id="batchStopStatus" class="helper-text" role="status"></p>
-      </div>
-      <div id="batchRadioControls" class="panel" hidden>
-        <p class="helper-text" role="status" id="batchRadioStatus"></p>
-        <div id="batchRadioWaiting" class="row" hidden>
-          <button id="batchRadioCancel" class="secondary">Cancel pairing</button>
-          <button id="batchRadioRetry" class="secondary" hidden>Retry status</button>
-        </div>
-      </div>
-      <div id="singleSection">
-      <p class="helper-text">Restore a device’s name, zone and supported settings. You can also repair references in existing Flows. Supported snapshots offer Zigbee recovery or virtual IP camera recreation. Pair other replacements first.</p>
-      <fieldset id="backupControls">
+      </details>
+    </header>
+
+    <div id="appContent" hidden>
+    <div class="section-tabs" role="tablist" aria-label="Flow Converter⁺ tools">
+      <button id="converterTab" role="tab" aria-selected="true" aria-controls="converterSection"><svg class="icon" aria-hidden="true"><use href="#icon-swap"/></svg>Converter</button>
+      <button id="backupTab" role="tab" aria-selected="false" aria-controls="backupSection" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg>Backup</button>
+      <button id="restoreTab" role="tab" aria-selected="false" aria-controls="restoreWorkspace" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-restore"/></svg>Restore</button>
+    </div>
+    <section id="converterSection" role="tabpanel" aria-labelledby="converterTab">
       <div class="device-box">
-        <h2 class="device-box-title">Create a snapshot</h2>
-        <label for="backupDevice">Source device</label>
-        <select id="backupDevice" disabled></select>
-        <div class="row">
-          <button class="primary" id="inspectDevice" disabled>Inspect device</button>
-          <button class="secondary" id="reloadInventory">Refresh devices</button>
-        </div>
-        <p class="helper-text" role="status" id="snapshotStatus"></p>
-      </div>
-      <div class="device-box">
-        <h2 class="device-box-title">Load a snapshot</h2>
-        <p class="helper-text">Uninstalling this app deletes its saved snapshots. Keep a private copy of the transfer code elsewhere.</p>
-        <label for="savedSnapshots">Saved on Homey</label>
-        <select id="savedSnapshots" disabled></select>
-        <div class="row">
-          <button class="primary" id="loadSnapshot" disabled>Load</button>
-          <button class="secondary" id="removeSnapshot" disabled>Remove</button>
-          <button class="secondary" id="reloadSnapshots">Refresh list</button>
-        </div>
-        <div id="removeConfirmation" class="confirm-box" hidden>
-          <div id="removePrompt"></div>
-          <div class="row">
-            <button class="primary" id="confirmRemoval">Confirm removal</button>
-            <button class="secondary" id="cancelRemoval">Cancel</button>
+        <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-sliders"/></svg>Conversion settings</h2>
+        <div class="fields">
+          <div>
+            <label for="repairMode">Repair mode</label>
+            <select id="repairMode">
+              <option value="standard" selected>Standard replace</option>
+              <option value="unavailable">Unavailable cards only</option>
+              <option value="broken">Broken variables only</option>
+            </select>
+          </div>
+          <div>
+            <label for="conversionMode">Conversion mode</label>
+            <select id="conversionMode" aria-describedby="modeHint">
+              <option value="full_swap">Device swap only</option>
+              <option value="full_swap_with_mapping" selected>Swap + capability mapping</option>
+              <option value="mapped_capabilities_only">Mapped capabilities only</option>
+            </select>
           </div>
         </div>
-        <p class="helper-text" role="status" id="savedStatus"></p>
-        <details class="panel">
-          <summary class="panel-summary">Paste a transfer code or version 1 JSON</summary>
-          <label for="snapshotImport" class="helper-text">Load a copy without saving it on Homey.</label>
-          <textarea id="snapshotImport" rows="5" spellcheck="false" autocomplete="off"></textarea>
-          <label for="importPassword">Password for protected codes only</label>
-          <input type="password" id="importPassword" autocomplete="off">
-          <button class="secondary" id="importSnapshot">Validate and load</button>
-          <p class="helper-text" role="status" id="importStatus"></p>
+        <p class="helper-text" id="modeHint"></p>
+      </div>
+
+      <div class="device-box">
+        <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-swap"/></svg>Devices</h2>
+        <div class="device-pair">
+          <div>
+            <label for="oldDeviceSearch">Old device</label>
+            <div class="device-picker">
+              <input id="oldDeviceSearch" placeholder="Search or paste ID" autocomplete="off" aria-controls="oldDeviceOptions" aria-expanded="false" />
+              <div id="oldDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
+            </div>
+            <div id="oldSearchStatus" class="field-status"></div>
+          </div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-right"/></svg>
+          <div>
+            <label for="newDeviceSearch">New device</label>
+            <div class="device-picker">
+              <input id="newDeviceSearch" placeholder="Search or paste ID" autocomplete="off" aria-controls="newDeviceOptions" aria-expanded="false" />
+              <div id="newDeviceOptions" class="device-options" role="listbox"><div class="device-empty">Loading devices...</div></div>
+            </div>
+          </div>
+        </div>
+        <div id="oldExistsWarning" class="warn info"></div>
+        <div id="sameIdWarning" class="warn error"></div>
+        <details id="deletedFinderBox" class="panel">
+          <summary class="panel-summary"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>Find deleted devices in Flows</summary>
+          <p class="helper-text">
+            Scan Flows for missing device IDs. Choose a result to fill the <b>Old device</b> field.
+          </p>
+          <button id="scanOrphansBtn" class="secondary" style="margin-bottom:8px">Scan now</button>
+          <div id="orphanResults"></div>
         </details>
       </div>
-      <div class="device-box" id="snapshotActions" hidden>
-        <h2 class="device-box-title">Loaded snapshot</h2>
-        <p class="helper-text" id="snapshotSource" style="overflow-wrap:anywhere"></p>
-        <label for="snapshotPreview" id="diagnosticLabel">Diagnostic preview</label>
-        <textarea id="snapshotPreview" readonly rows="7" spellcheck="false"></textarea>
+
+      <div class="device-box run-options">
+        <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg>Run options</h2>
+        <label class="option-row" for="softRun">
+          <div class="option-copy">
+            <div class="option-head">
+              <input id="softRun" class="toggle-switch" type="checkbox" checked />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="option-title">Soft run (preview)</span>
+            </div>
+          </div>
+        </label>
+
+        <label class="option-row" for="allowAmbiguousMerge">
+          <div class="option-copy">
+            <div class="option-head">
+              <input id="allowAmbiguousMerge" class="toggle-switch" type="checkbox" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="option-title">Allow both old and new IDs in the same flow</span>
+            </div>
+            <div class="option-desc">Leave off to skip Flows that already use both devices.</div>
+          </div>
+        </label>
+
+        <label class="option-row" for="allowClassMismatch">
+          <div class="option-copy">
+            <div class="option-head">
+              <input id="allowClassMismatch" class="toggle-switch" type="checkbox" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="option-title">Allow class mismatch</span>
+            </div>
+            <div class="option-desc">By default, both devices must belong to the same class.</div>
+          </div>
+        </label>
+
+        <label class="option-row" for="enableTargeting">
+          <div class="option-copy">
+            <div class="option-head">
+              <input id="enableTargeting" class="toggle-switch" type="checkbox" />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="option-title">Enable advanced settings</span>
+            </div>
+            <div class="option-desc">Map capabilities or limit the conversion to specific Flows and tokens. Leave off for normal runs.</div>
+          </div>
+        </label>
+
+        <div id="targetingPanel" style="display:none">
+          <details class="panel compact">
+            <summary class="panel-summary">Capability translating/mapping</summary>
+            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Translate specific capabilities from the old device to different capabilities on the new device (e.g., convert <code>button_up</code> to <code>button_1</code>). Enables cross-capability repairs. Capability targeting is disabled when a mapping mode is active to prevent conflicting rules.</p>
+            <label class="option-row" for="capabilityMappingOnlyUnmatched" style="margin-top:6px">
+              <div class="option-copy">
+                <div class="option-head">
+                  <input id="capabilityMappingOnlyUnmatched" class="toggle-switch" type="checkbox" />
+                  <span class="toggle-track" aria-hidden="true"></span>
+                  <span class="option-title">Show only unmatched capabilities</span>
+                </div>
+                <div class="option-desc">Hide matching capabilities from both device lists.</div>
+              </div>
+            </label>
+            <div style="margin-top:10px">
+              <div id="mappingControls"></div>
+              <button type="button" id="addMappingBtn" class="mini-btn" style="margin-top:8px">+ Add mapping</button>
+            </div>
+          </details>
+
+          <details class="panel compact">
+            <summary class="panel-summary">Flow targeting</summary>
+            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Manually select explicit flows to be processed by the converter. Excluded flows will be completely skipped regardless of matching devices.</p>
+            <div style="margin-top:10px">
+              <label for="flowSearch">Find flows to include</label>
+              <input id="flowSearch" placeholder="Search flow name or ID" />
+              <div class="multi-actions">
+                <button type="button" id="flowSelectAllBtn" class="mini-btn">Select all shown</button>
+                <button type="button" id="flowClearBtn" class="mini-btn">Clear all selected</button>
+                <span id="flowSelectedCount" class="multi-count">Selected: 0</span>
+              </div>
+              <div id="flowScopeSelect" class="multi-list"></div>
+              <div class="helper-text">
+                Only flows that reference selected old/new IDs are listed. Selections are preserved across searches.
+              </div>
+            </div>
+          </details>
+
+          <details class="panel compact" id="capabilityTargetingPanel">
+            <summary class="panel-summary">Capability targeting</summary>
+            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Selectively allow only certain device capabilities to be converted while leaving unselected capabilities alone. Disabled automatically if translating/mapping is used.</p>
+            <div id="capabilityTargetingDisabledMsg" class="warn info" style="display:none; margin-top:8px;">Capability targeting is disabled because Capability mapping/translation rules are active above.</div>
+            <div id="capabilityTargetingContent" style="margin-top:10px">
+              <label for="capabilitySearch">Find old-device token capabilities</label>
+              <input id="capabilitySearch" placeholder="Search capability ID" />
+              <label class="option-row" for="capabilityOnlyBroken" style="margin-top:6px">
+                <div class="option-copy">
+                  <div class="option-head">
+                    <input id="capabilityOnlyBroken" class="toggle-switch" type="checkbox" />
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span class="option-title">Show only not working capabilities</span>
+                  </div>
+                </div>
+              </label>
+              <div class="multi-actions">
+                <button type="button" id="capabilitySelectAllBtn" class="mini-btn">Select all shown</button>
+                <button type="button" id="capabilityClearBtn" class="mini-btn">Clear all selected</button>
+                <span id="capabilitySelectedCount" class="multi-count">Selected: 0</span>
+              </div>
+              <div id="capabilitySelect" class="multi-list"></div>
+              <div class="helper-text">
+                Full list shows all capabilities found for the selected old device ID. Enable "Show only not working capabilities" to focus on broken variable-token capabilities. Entries not supported by the selected new device are shown but disabled.
+              </div>
+            </div>
+          </details>
+        </div>
+
         <div class="row">
-          <button class="primary" id="saveSnapshot">Save on Homey</button>
+          <button id="runBtn" class="primary"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg>Run</button>
+          <button id="refreshBtn" class="secondary"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh devices</button>
         </div>
-        <label class="option-row"><input id="protectTransfer" type="checkbox"> Protect transfer code with a password</label>
-        <div id="passwordBox" hidden>
-          <label for="exportPassword">Keep this password separately. You’ll need it to import the code.</label>
-          <input type="password" id="exportPassword" autocomplete="new-password">
-        </div>
-        <p id="exportWarning" class="helper-text privacy">An unprotected transfer code can expose credentials, including camera URLs. Anyone with the code can read its contents.</p>
-        <button class="secondary" id="copySnapshot">Copy transfer code</button>
-        <div id="confirmExportBox" class="confirm-box" hidden>
-          Copy an unprotected code that may contain private credentials to your clipboard?
-          <div class="row">
-            <button class="primary" id="confirmExport">Copy unprotected code</button>
-            <button class="secondary" id="cancelExport">Cancel</button>
+
+        <div id="runFeedback" class="run-feedback" aria-live="polite"></div>
+
+        <div id="applyConfirmBox" class="confirm-box">
+          <div class="title">Apply changes now?</div>
+          <div>This operation is irreversible. Flows will be updated immediately on Homey, at your own risk.</div>
+          <div style="margin-top:4px">Run Preview first and review skipped/ambiguous flow warnings before applying.</div>
+          <div class="confirm-actions">
+            <button id="confirmApplyBtn" class="primary">Confirm Apply</button>
+            <button id="cancelApplyBtn" class="secondary">Cancel</button>
           </div>
         </div>
-        <div id="transferBox" hidden>
-          <label for="transferCode" class="helper-text">Transfer code · keep private</label>
-          <textarea readonly id="transferCode" rows="4" spellcheck="false" autocomplete="off"></textarea>
-          <button class="secondary" id="hideTransfer">Clear displayed code</button>
-        </div>
-        <p class="helper-text" role="status" id="exportStatus"></p>
       </div>
+
+      <div class="device-box">
+        <div class="split-heading">
+          <h2 class="device-box-title" id="logTitle"><svg class="icon" aria-hidden="true"><use href="#icon-log"/></svg>Activity log</h2>
+          <button id="copyLogBtn" class="mini-btn">Copy log</button>
+        </div>
+        <textarea id="log" aria-labelledby="logTitle" readonly>Ready.</textarea>
+      </div>
+    </section>
+    <section id="backupSection" class="recovery" role="tabpanel" aria-labelledby="backupTab" hidden>
+      <div class="device-box">
+        <div class="split-heading">
+          <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg>Device backup</h2>
+          <div class="scope-tabs" role="tablist" aria-label="Backup scope">
+            <button id="singleMode" role="tab" aria-controls="singleSection" aria-selected="true">Single</button>
+            <button id="batchMode" role="tab" aria-controls="batchControls" aria-selected="false" tabindex="-1">Multiple</button>
+          </div>
+        </div>
+        <p class="helper-text">Create a backup, then save it on Homey or export a transfer code from the summary.</p>
+        <p class="helper-text privacy" id="backupZwaveWarning" hidden></p>
+        <div id="singleSection" role="tabpanel" aria-labelledby="singleMode">
+          <fieldset id="backupControls">
+<div class="row device-filters" style="margin-top:0">
+    <div>
+        <label for="singleAppFilter">App</label>
+        <select id="singleAppFilter">
+            <option value="">All apps</option>
+        </select>
+    </div>
+    <div>
+        <label for="singleTechFilter">Technology</label>
+        <select id="singleTechFilter">
+            <option value="">All technologies</option>
+        </select>
+    </div>
+</div>
+
+<label for="singleDeviceSearch" style="margin-top:14px">
+    Source device
+</label>
+
+<div class="device-picker">
+    <input id="singleDeviceSearch"
+           placeholder="Search or paste ID"
+           autocomplete="off"
+           aria-controls="singleDeviceOptions"
+           aria-expanded="false"
+           disabled>
+    <div id="singleDeviceOptions"
+         class="device-options"
+         role="listbox"></div>
+</div>
+
+<select id="backupDevice" hidden disabled></select>
+            <label for="snapshotName">Backup name (optional)</label>
+            <input id="snapshotName" placeholder="e.g. Kitchen light" type="text" maxlength="120">
+            <div class="row">
+              <button class="primary" id="inspectDevice" disabled><svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg>Create backup</button>
+              <button class="secondary" id="saveSnapshot" disabled><svg class="icon" aria-hidden="true"><use href="#icon-save"/></svg>Save on Homey</button>
+              <button class="secondary" id="reloadInventory"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh devices</button>
+            </div>
+            <p class="helper-text" role="status" id="snapshotStatus"></p>
+          </fieldset>
+          <fieldset id="snapshotDraftPreview">
+            <div class="device-box" id="snapshotActions" hidden>
+              <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Backup summary</h2>
+              <p class="helper-text" id="snapshotSource" style="overflow-wrap:anywhere"></p>
+              <dl class="snapshot-counts">
+                <div><dt>Settings</dt><dd id="snapshotSettings"></dd></div>
+                <div><dt>Flows</dt><dd id="snapshotFlows"></dd></div>
+                <div><dt>Advanced Flows</dt><dd id="snapshotAdvanced"></dd></div>
+              </dl>
+              <p id="snapshotWarnings" class="helper-text privacy"></p>
+              <details class="panel">
+                <summary class="panel-summary">Diagnostic preview</summary>
+                <label for="snapshotPreview" id="diagnosticLabel">Diagnostic preview</label>
+                <textarea id="snapshotPreview" readonly rows="7" spellcheck="false"></textarea>
+              </details>
+              <label class="option-row"><input id="protectTransfer" type="checkbox"> Protect transfer code with a password</label>
+              <div id="passwordBox" hidden>
+                <label for="exportPassword">Keep this password separately. You’ll need it to import the code.</label>
+                <input type="password" id="exportPassword" autocomplete="new-password">
+              </div>
+              <p id="exportWarning" class="helper-text privacy">An unprotected transfer code can expose credentials, including camera URLs. Anyone with the code can read its contents.</p>
+              <button class="secondary" id="copySnapshot">Copy transfer code</button>
+              <div id="confirmExportBox" class="confirm-box" hidden>
+                Copy an unprotected code that may contain private credentials to your clipboard?
+                <div class="row">
+                  <button class="primary" id="confirmExport">Copy unprotected code</button>
+                  <button class="secondary" id="cancelExport">Cancel</button>
+                </div>
+              </div>
+              <div id="transferBox" hidden>
+                <label for="transferCode" class="helper-text">Transfer code · keep private</label>
+                <textarea readonly id="transferCode" rows="4" spellcheck="false" autocomplete="off"></textarea>
+                <button class="secondary" id="hideTransfer">Clear displayed code</button>
+              </div>
+              <p class="helper-text" role="status" id="exportStatus"></p>
+            </div>
+          </fieldset>
+        </div>
+        <div id="batchControls" role="tabpanel" aria-labelledby="batchMode" hidden>
+          <fieldset id="batchBackups">
+<div class="row device-filters" style="margin-top:0">
+    <div>
+        <label for="batchAppFilter">App</label>
+        <select id="batchAppFilter">
+            <option value="">All apps</option>
+        </select>
+    </div>
+    <div>
+        <label for="batchTechFilter">Technology</label>
+        <select id="batchTechFilter">
+            <option value="">All technologies</option>
+        </select>
+    </div>
+</div>
+
+<label for="batchFilter" style="margin-top:14px">
+    Filter by name or ID
+</label>
+<input type="search" id="batchFilter" placeholder="Search devices">            <div class="multi-actions">
+              <button id="batchSelect" class="mini-btn">Select shown</button>
+              <button id="batchClear" class="mini-btn">Clear all</button>
+              <button id="batchRefresh" class="mini-btn">Refresh devices</button>
+              <span class="multi-count" id="batchCount"></span>
+            </div>
+            <div id="batchDevices" class="multi-list"></div>
+            <p id="batchEmpty" class="helper-text" hidden>No devices match these filters.</p>
+            <label class="option-row"><input type="checkbox" id="batchDependencies" checked> Include devices these depend on</label>
+            <label for="batchName">Backup name (optional)</label>
+            <input id="batchName" placeholder="e.g. Ground floor" type="text" maxlength="120">
+            <div class="row">
+              <button class="primary" id="batchCapture" disabled><svg class="icon" aria-hidden="true"><use href="#icon-backup"/></svg>Create backup</button>
+              <button class="secondary" id="batchSave" disabled><svg class="icon" aria-hidden="true"><use href="#icon-save"/></svg>Save on Homey</button>
+            </div>
+            <p id="batchCaptureStatus" class="helper-text" role="status"></p>
+          </fieldset>
+          <div id="batchDraftPreview">
+            <details id="batchFilePanel" class="device-box" open hidden>
+              <summary id="batchHeading" class="panel-summary"></summary>
+              <fieldset id="batchBackupFile">
+                <div class="multi-list" id="batchSummary"></div>
+                <p class="helper-text">Uninstalling this app deletes local backups. Keep a private transfer code elsewhere.</p>
+                <details class="panel">
+                  <summary class="panel-summary">Export transfer code</summary>
+                  <label for="batchPassword">Optional password</label>
+                  <input type="password" id="batchPassword" autocomplete="new-password">
+                  <p class="helper-text privacy">Without a password anyone can read the code, including private settings and camera credentials.</p>
+                  <label><input id="batchConsent" type="checkbox"> Allow export without a password</label>
+                  <button id="batchExport" class="secondary">Copy transfer code</button>
+                  <div id="batchCodeBox" hidden>
+                    <label for="batchCode">Private transfer code</label>
+                    <textarea id="batchCode" readonly rows="4" autocomplete="off" spellcheck="false"></textarea>
+                    <button class="secondary" id="batchHideCode">Clear displayed code</button>
+                  </div>
+                </details>
+                <p id="batchFileStatus" class="helper-text" role="status"></p>
+              </fieldset>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="restoreWorkspace" class="recovery" role="tabpanel" aria-labelledby="restoreTab" hidden>
+      <fieldset id="restoreLibrary">
+        <div class="device-box">
+          <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-restore"/></svg>Load a backup</h2>
+          <label for="restoreSaved">Saved on Homey</label>
+          <select id="restoreSaved" disabled></select>
+          <div class="row">
+            <button class="primary" id="loadBackup" disabled><svg class="icon" aria-hidden="true"><use href="#icon-restore"/></svg>Open backup</button>
+            <button class="secondary" id="reloadBackups"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh list</button>
+            <button class="secondary" id="removeBackup" disabled><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Delete backup</button>
+          </div>
+          <div id="removeConfirmation" class="confirm-box" hidden>
+            <div class="title">Are you sure you want to delete this backup?</div>
+            <div id="removePrompt"></div>
+            <div>This permanently deletes the saved backup and any restore progress from Homey.</div>
+            <div class="confirm-actions">
+              <button class="secondary" id="cancelRemoval">Cancel</button>
+              <button class="primary" id="confirmRemoval">Delete backup</button>
+            </div>
+          </div>
+          <p id="restoreLibraryStatus" class="helper-text" role="status"></p>
+          <details class="panel">
+            <summary class="panel-summary"><svg class="icon" aria-hidden="true"><use href="#icon-import"/></svg>Import a backup</summary>
+            <label for="restoreImportText">Paste a transfer code</label>
+            <textarea id="restoreImportText" rows="4" autocomplete="off" spellcheck="false"></textarea>
+            <label for="restoreImportPassword">Password for protected codes only</label>
+            <input type="password" id="restoreImportPassword" autocomplete="off">
+            <button class="secondary" id="importBackup">Validate and load</button>
+            <p id="restoreImportStatus" class="helper-text" role="status"></p>
+          </details>
+        </div>
       </fieldset>
+      <div id="restoreTypeBanner" class="restore-title" hidden>
+        <span id="restoreType" class="restore-kind"></span>
+        <h2 id="restoreTitle"></h2>
+      </div>
+      <fieldset id="restoreCopyActions" hidden>
+        <div class="device-box">
+          <div id="importedNameField">
+            <label for="importedBackupName">Backup name (optional)</label>
+            <input id="importedBackupName" type="text" maxlength="120">
+          </div>
+          <div class="row">
+            <button class="primary" id="batchOpen" hidden>Open restore</button>
+            <button class="secondary" id="saveImported">Save imported backup</button>
+          </div>
+        </div>
+      </fieldset>
+      <p id="restoreCopyStatus" class="helper-text" role="status"></p>
+      <div id="singleRecovery" hidden>
+        <fieldset id="snapshotFileControls"><div id="snapshotRestoreSummary"></div></fieldset>
       <div class="device-box" id="zigbeeSection" hidden>
-        <h2 class="device-box-title">Zigbee recovery</h2>
+        <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-radio"/></svg>Zigbee recovery</h2>
         <p class="helper-text" id="zigbeeDriver" style="overflow-wrap:anywhere"></p>
         <p class="helper-text" id="zigbeeGuide"></p>
         <div class="row">
@@ -534,8 +770,13 @@
         </div>
         <p role="status" class="helper-text" id="zigbeeStatus"></p>
         <div id="zigbeeOffer" hidden>
-          <p class="helper-text privacy">Experimental pairing may open your Zigbee network to nearby devices. The Lab requests closure after 90 seconds. Keep this screen open. Put only the original device into pairing mode when prompted.</p>
+          <p class="helper-text privacy">Experimental pairing may open your Zigbee network to nearby devices. Flow Converter⁺ requests closure after 90 seconds. Keep this screen open. Put only the original device into pairing mode when prompted.</p>
           <button id="zigbeeStart" class="primary">Start Zigbee pairing with original driver</button>
+        </div>
+        <div id="singlePairingGuide" class="pairing-instructions" hidden>
+          <strong>Instructions from the original driver</strong>
+          <p id="singlePairingInstruction" aria-live="polite" hidden></p>
+          <img id="singlePairingImage" alt="Device pairing illustration" referrerpolicy="no-referrer" hidden>
         </div>
         <div class="row" id="zigbeeWaiting" hidden>
           <button id="zigbeeCancel" class="secondary">Cancel pairing</button>
@@ -544,12 +785,13 @@
       </div>
       <fieldset id="restoreControls">
       <div class="device-box" id="restoreSection" hidden>
-        <h2 class="device-box-title">Restore device</h2>
+        <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-devices"/></svg>Restore device</h2>
         <label for="restoreTarget">Target device with the same driver and class</label>
         <select id="restoreTarget" disabled></select>
         <p class="helper-text" id="restoreHint"></p>
+        <button id="refreshRestoreDevices" class="secondary">Refresh device list</button>
         <label class="option-row"><input type="checkbox" id="repairSnapshotFlows"> Repair device references in existing Flows and Advanced Flows</label>
-        <p class="helper-text">Only references in saved, still-existing Flows can be updated. The Lab verifies the saved references. Test the affected Flows afterward to check that the replacement supports their cards and tokens.</p>
+        <p class="helper-text">Flow Converter⁺ verifies references before updating Flows that still exist. Test the affected Flows afterward to check that the replacement supports their cards and tokens.</p>
         <div class="row">
           <button id="previewRestore" class="secondary" disabled>Preview changes</button>
         </div>
@@ -565,13 +807,147 @@
         </div>
       </div>
       </fieldset>
-      <div class="device-box">
-        <h2 class="device-box-title">Test pairing access</h2>
-        <p class="helper-text">This opens a temporary session for Norwegian Services’ Flag Days driver, lists available devices and closes the session. It leaves your devices and Flows unchanged. Finish any other pairing first.</p>
-        <button class="primary" id="pairingProbe">Test Flag Days pairing</button>
-        <p class="helper-text" role="status" id="probeStatus"></p>
-        <pre id="probeResult"></pre>
       </div>
+      <div id="batchLoaded" hidden>
+        <p class="helper-text privacy" id="batchZwaveWarning"><strong style="font-weight:700 !important; color:var(--danger);">Z-Wave notice!</strong> <br> Physical inclusion and security prompts have not been tested.<br> Feedback on Z-Wave pairing and restore is welcome. </p>
+        <div id="batchRestoreSummary"></div>
+          <div id="batchSession" class="device-box" hidden>
+            <h2 class="device-box-title"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Restore progress</h2>
+            <p id="batchProgressStatus" class="restore-progress" role="status"></p>
+            <progress id="batchRestoreProgress" aria-label="Devices restored" value="0" max="1"></progress>
+            <p id="batchProgressDetail" class="helper-text"></p>
+            <div id="batchPairStep" class="restore-step">
+              <h3 class="device-box-title">Pair missing devices</h3>
+              <fieldset id="batchPairActions">
+                <div class="row" id="batchNextControls" hidden>
+                  <button id="batchNext" class="primary"></button>
+                </div>
+                <p id="batchSourceName" class="restore-progress"></p>
+                <details id="batchSourceChooser" class="panel compact">
+                  <summary class="panel-summary">Choose a device</summary>
+                  <label for="batchSource">Device from the backup</label>
+                  <select id="batchSource"></select>
+                </details>
+                <p class="helper-text" id="batchPairStatus" role="status" style="white-space:pre-wrap"></p>
+                <div id="batchRadio" hidden>
+                  <p class="helper-text">Pair the original device when prompted. Keep this screen open.</p>
+                  <div class="row">
+                    <button class="primary" id="batchZigbee">Start Zigbee pairing</button>
+                    <button class="secondary" id="batchDefer">Pair later</button>
+                  </div>
+                  <p id="batchPowerHint" class="helper-text"></p>
+                </div>
+                <button class="secondary" id="batchInspect" hidden>Check pairing in the original app</button>
+                <button class="primary" id="batchPairDevice" hidden>Pair device</button>
+                <button class="primary" id="batchPreviewMatch" hidden>Preview paired device restore</button>
+                <div id="batchPairInspection" class="panel compact pairing-check" hidden>
+                  <h4 class="device-box-title">Pairing check</h4>
+                  <p id="batchInspectionReason" class="helper-text" role="status"></p>
+                  <dl>
+                    <div>
+                      <dt>Saved identity fields</dt>
+                      <dd id="batchInspectionIdentity"></dd>
+                    </div>
+                    <div id="batchInspectionStepsRow" hidden>
+                      <dt>Pairing screens</dt>
+                      <dd id="batchInspectionSteps"></dd>
+                    </div>
+                    <div id="batchInspectionDiscoveryRow" hidden>
+                      <dt>Discovery</dt>
+                      <dd id="batchInspectionDiscovery"></dd>
+                    </div>
+                  </dl>
+                </div>
+                <details id="batchExisting" class="panel compact">
+                  <summary class="panel-summary">Use a device already added in Homey</summary>
+                  <div id="batchPairHandoff" hidden>
+                    <p class="helper-text">Pair the device with its original app and driver via devices, then return here.</p>
+                    <p id="batchHandoffDriver" class="helper-text"></p>
+                  </div>
+                    <p class="helper-text">
+                        Use this if you added the device through its original app in Homey.<br>
+                        The target must use the same driver and class as the backup.<br>
+                        Devices with a hardware fingerprint (eg. Zigbee and Zwave) require the same physical device.<br>
+                        For spesific intentional device swaps, use Converter.
+                    </p>
+                  <label for="batchTarget">Device already in Homey</label>
+                  <select id="batchTarget"></select>
+                  <div class="row">
+                    <button id="batchRefreshPair" class="secondary">Refresh device list</button>
+                    <button id="batchManual" class="secondary" disabled>Preview this device</button>
+                  </div>
+                </details>
+              </fieldset>
+              <div id="batchRadioControls" class="panel" hidden>
+                <strong id="batchRadioTitle"></strong>
+                <p class="helper-text" role="status" id="batchRadioStatus"></p>
+                <progress id="batchRadioProgress" aria-label="Zigbee pairing in progress" hidden></progress>
+                <div id="batchPairingGuide" class="pairing-instructions" hidden>
+                  <strong>Instructions from device app</strong>
+                  <p id="batchPairingInstruction" aria-live="polite" hidden></p>
+                  <img id="batchPairingImage" alt="Device pairing illustration" referrerpolicy="no-referrer" hidden>
+                </div>
+                <div id="batchRadioWaiting" class="row" hidden>
+                  <button id="batchRadioCancel" class="secondary">Cancel pairing</button>
+                  <button id="batchRadioRetry" class="secondary" hidden>Retry status</button>
+                </div>
+              </div>
+              <div id="batchPairReview"></div>
+            </div>
+            <div class="restore-step">
+              <h3 class="device-box-title">Restore devices</h3>
+              <fieldset id="batchRestoreActions">
+                <div class="multi-actions">
+                  <button id="batchReady" class="mini-btn">Select ready devices</button>
+                  <button id="batchNone" class="mini-btn">Clear selection</button>
+                  <button id="batchState" class="mini-btn">Refresh progress</button>
+                </div>
+                <div id="batchRows" class="multi-list"></div>
+                <div class="row"><button id="batchPreview" class="primary" disabled>Preview selected</button></div>
+              </fieldset>
+              <div id="batchDeviceReview">
+                <div id="batchOperation">
+            <p class="helper-text" role="status" id="batchStatus"></p>
+            <div id="batchReview" class="confirm-box" hidden>
+              <div id="batchPrompt" class="title"></div>
+              <p id="batchReviewSummary" class="helper-text"></p>
+              <details id="batchChangeDetails" class="panel compact">
+                <summary class="panel-summary">View details</summary>
+                <pre id="batchChanges"></pre>
+              </details>
+              <div id="batchCredentials" hidden>
+                <p class="helper-text">The original driver will receive these credentials for this pairing attempt.</p>
+                <label for="batchUsername">Email or username</label>
+                <input id="batchUsername" autocomplete="off">
+                <label for="batchCredential">Password</label>
+                <input type="password" id="batchCredential" autocomplete="off">
+              </div>
+              <div class="row">
+                <button class="primary" id="batchConfirm">Confirm restore</button>
+                <button class="secondary" id="batchCancel">Cancel</button>
+              </div>
+            </div>
+            <div id="batchStopControls" class="panel" hidden>
+              <button id="batchStop" class="secondary">Stop after this device</button>
+              <p id="batchStopStatus" class="helper-text" role="status"></p>
+            </div>
+                </div>
+              </div>
+            </div>
+            <div class="restore-step">
+              <h3 class="device-box-title">Repair Flows</h3>
+              <p class="helper-text">Preview updates to existing Flows and Advanced Flows that reference restored devices with new Homey IDs. Confirm to apply the updates.</p>
+              <fieldset id="batchFlowActions">
+                <button id="batchRepair" class="secondary">Preview Flow repair</button>
+              </fieldset>
+              <div id="batchFlowReview"></div>
+              <p id="batchFlowResultStatus" class="helper-text" role="status"></p>
+              <details id="batchFlowResultDetails" class="panel compact" hidden>
+                <summary class="panel-summary">Flow results and deferred references</summary>
+                <pre id="batchResult"></pre>
+              </details>
+            </div>
+          </div>
       </div>
     </section>
     </div>
@@ -641,7 +1017,7 @@
       const el = document.getElementById('oldSearchStatus');
       if (!el) return;
       el.textContent = message || '';
-      el.style.color = tone === 'good' ? '#2c6e49' : tone === 'warn' ? '#6a5500' : '#7a8f82';
+      el.style.color = tone === 'good' ? 'var(--accent)' : tone === 'warn' ? 'var(--amber)' : 'var(--muted)';
     }
 
     function setDevicePickerOpen(target, open) {
@@ -718,7 +1094,7 @@
       }
 
       list.forEach(item => {
-        const row = document.createElement('div');
+        const row = document.createElement('label');
         row.className = 'multi-item';
 
         const cb = document.createElement('input');
@@ -738,22 +1114,11 @@
         row.appendChild(cb);
         row.appendChild(text);
         if (item.note) {
-          const note = document.createElement('div');
+          const note = document.createElement('span');
           note.className = 'multi-item-note';
           note.textContent = item.note;
           row.appendChild(note);
         }
-        row.addEventListener('click', (event) => {
-          if (cb.disabled) {
-            return;
-          }
-          if (event.target !== cb) {
-            cb.checked = !cb.checked;
-            if (cb.checked) current.add(cb.value);
-            else current.delete(cb.value);
-            updateSelectedCount(sel.id);
-          }
-        });
         cb.addEventListener('change', () => {
           if (cb.disabled) {
             return;
@@ -951,11 +1316,9 @@
       container.innerHTML = '';
       userCapabilityMappings.forEach((mapping, index) => {
         const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.gap = '8px';
-        row.style.alignItems = 'center';
 
         const oldSelect = document.createElement('select');
+        oldSelect.setAttribute('aria-label', 'Old capability');
         const oldOptEmpty = document.createElement('option');
         oldOptEmpty.value = ''; oldOptEmpty.textContent = 'Select old capability...';
         oldSelect.appendChild(oldOptEmpty);
@@ -981,6 +1344,7 @@
         oldSelect.value = mapping.oldCap || '';
 
         const newSelect = document.createElement('select');
+        newSelect.setAttribute('aria-label', 'New capability');
 
         const newOptEmpty = document.createElement('option');
 
@@ -1004,19 +1368,19 @@
 
         newSelect.value = mapping.newCap || '';
 
-                oldSelect.addEventListener('change', e => { mapping.oldCap = e.target.value; renderMappingRows(); updateMappingTargetingConflict(); });
+        oldSelect.addEventListener('change', e => { mapping.oldCap = e.target.value; renderMappingRows(); updateMappingTargetingConflict(); });
         newSelect.addEventListener('change', e => { mapping.newCap = e.target.value; renderMappingRows(); updateMappingTargetingConflict(); });
 
         const rightArrow = document.createElement('span');
         rightArrow.textContent = '→';
-        rightArrow.style.color = '#7a8f82';
+        rightArrow.style.color = 'var(--muted)';
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'secondary';
-        removeBtn.style.padding = '4px 8px';
+        removeBtn.setAttribute('aria-label', 'Remove mapping');
         removeBtn.textContent = '✕';
-                removeBtn.addEventListener('click', () => {
+        removeBtn.addEventListener('click', () => {
           userCapabilityMappings.splice(index, 1);
           renderMappingRows();
           updateMappingTargetingConflict();
@@ -1031,7 +1395,7 @@
       if (userCapabilityMappings.length === 0) {
         const empty = document.createElement('div');
         empty.textContent = 'No mappings defined. Click "+ Add mapping" to translate capabilities between devices.';
-        empty.style.color = '#7a8f82';
+        empty.style.color = 'var(--muted)';
         empty.style.fontSize = '12px';
         container.appendChild(empty);
       }
@@ -1362,79 +1726,140 @@
       const refresh = get('reloadInventory');
       const preview = get('snapshotPreview');
       const target = get('restoreTarget');
-      const saved = get('savedSnapshots');
+      const saved = get('restoreSaved');
       const controls = get('backupControls');
       const restoreControls = get('restoreControls');
-      const probe = get('pairingProbe');
       const repairFlows = get('repairSnapshotFlows');
       const protect = get('protectTransfer');
       let inventory = null;
       let snapshot = null;
+      let singleDraft = null;
+      let batchDraft = null;
+      let restoreBackup = null;
+      let activeSection = 'converter';
+      let backupMode = 'single';
+      let pendingSelection = '';
+      let removalKey = '';
+      const savedBackups = new Map();
       let plan = null;
       let accessGeneration = 0;
       let sessionId = null;
       let pollTimer;
       let pairingBusy = false;
+      let pairingAction;
       let taskBusy = false;
       const batchControls = get('batchControls');
       const batchSource = get('batchSource');
       const batchTarget = get('batchTarget');
-      let batch = null;
-      let batchId;
-      let batchDeleteId;
       let batchState = null;
       let batchPlan = null;
       let batchRestoreRun = null;
-      let pairingCandidate = null;
       let batchPairing = null;
+      let batchMatched = null;
+      let pairingInspection = null;
+      let batchCancelQueued = false;
+      const deferredZigbee = new Set();
       let deviceChoices = [];
       let rowChoices = [];
+      const restoreLabels = {
+        manual: 'Needs pairing',
+        ready: 'Ready to restore',
+        recreate: 'Ready to recreate',
+        verify: 'Review saved match',
+        waiting: 'Waiting for members',
+        restored: 'Restored',
+      };
 
       function clearBatchPlan() {
         batchPlan = null;
         get('batchReview').hidden = true;
-        get('batchChanges').textContent = get('batchPrompt').textContent = '';
+        get('batchChanges').textContent = get('batchPrompt').textContent = get('batchReviewSummary').textContent = '';
         get('batchUsername').value = get('batchCredential').value = '';
         get('batchCredentials').hidden = true;
       }
 
-      function clearCode() {
-        get('batchPassword').value = get('batchCode').value = '';
-        get('batchConsent').checked = false;
+      function placeBatchOperation(location) {
+        const operation = get('batchOperation');
+        if (operation.parentElement !== get(location)) get(location).append(operation);
+        get('batchStatus').textContent = '';
+      }
+
+      function hideBatchCode() {
+        get('batchCode').value = '';
         get('batchCodeBox').hidden = true;
+        get('batchFileStatus').textContent = '';
+      }
+
+      function clearCode() {
+        get('batchPassword').value = '';
+        get('batchConsent').checked = false;
+        hideBatchCode();
       }
 
       function resetBatch() {
         get('batchRadioControls').hidden = true;
         get('batchRadioStatus').textContent = '';
+        renderPairingGuide('batchPairing');
+        showPairInspection();
         clearCode();
         clearBatchPlan();
-        batch = batchId = batchState = pairingCandidate = batchPairing = null;
+        placeBatchOperation('batchDeviceReview');
+        batchState = batchPairing = batchMatched = null;
+        batchCancelQueued = false;
+        deferredZigbee.clear();
         rowChoices = [];
-        updateBatchSavedSelection();
-        get('batchLoaded').hidden = get('batchSession').hidden = get('batchPairPreview').hidden = true;
-        get('batchImportText').value = get('batchImportPassword').value = '';
-        for (const key of ['batchRows', 'batchSource', 'batchTarget', 'batchSummary', 'batchResult', 'batchStatus', 'batchFileStatus', 'batchPairStatus']) {
+        get('batchSession').hidden = get('batchPairHandoff').hidden = true;
+        for (const key of ['batchRows', 'batchSource', 'batchTarget', 'batchResult', 'batchFlowResultStatus',
+          'batchStatus', 'batchPairStatus']) {
           get(key).replaceChildren();
         }
       }
 
-      function item(container, title, detail, selectable = false) {
+      function item(container, title, detail, selectable = false, state) {
         const label = document.createElement('label');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         if (selectable) label.append(checkbox);
+        label.append(' ' + title);
+        if (state) {
+          const badge = document.createElement('span');
+          badge.className = 'restore-state';
+          badge.setAttribute('data-state', state);
+          badge.textContent = restoreLabels[state] || state;
+          label.append(badge);
+        }
         const note = document.createElement('small');
         note.textContent = detail;
-        label.append(' ' + title, note);
+        if (detail) label.append(note);
         container.append(label);
         return { label, checkbox };
       }
+function updateBackupZwaveWarning() {
+    const isZwave = technologies =>
+        (technologies || []).some(tech =>
+String(tech).toLowerCase().replace(/[^a-z]/g, '') === 'zwave'
+        );
 
+    const hasZwave = backupMode === 'single'
+        ? (inventory || []).some(device =>
+            device.id === select.value &&
+            isZwave(device.technologies)
+        )
+        : deviceChoices.some(entry =>
+            entry.checkbox.checked &&
+            isZwave(entry.tech)
+        );
+
+    const warning = get('backupZwaveWarning');
+
+    warning.innerHTML = get('batchZwaveWarning').innerHTML;
+    warning.hidden = !hasZwave;
+}
       function countChoices() {
         const count = deviceChoices.filter(entry => entry.checkbox.checked).length;
         get('batchCount').textContent = count + ' selected';
         get('batchCapture').disabled = !count;
+updateBackupZwaveWarning();
       }
 
       function setFilterOptions(id, placeholder, values) {
@@ -1494,141 +1919,130 @@
         countChoices();
       };
 
-      function presentBatch(data) {
-        resetBatch();
-        batch = data.batch;
-        batchId = data.id || undefined;
+      function backupTitle(entry) {
+        if (entry.backupName) return entry.backupName;
+        if (entry.kind === 'single') return entry.snapshot?.device.name || entry.name || 'Single-device backup';
+        if (entry.unreadable) return 'Unreadable backup';
+        const count = entry.summary?.devices.length ?? entry.count;
+        return count + (count === 1 ? ' device' : ' devices');
+      }
+
+      function renderBatchSummary(data) {
+        const panel = get('batchFilePanel');
+        const list = get('batchSummary');
+        panel.hidden = !data;
+        list.replaceChildren();
+        clearCode();
+        if (!data) return;
         const devices = data.summary.devices;
         const names = new Map(devices.map(device => [device.id, device.name]));
         const counts = [devices.length + ' devices'];
         if (Number.isInteger(data.summary.flows)) counts.push(data.summary.flows + ' Flows');
         if (Number.isInteger(data.summary.advancedFlows)) counts.push(data.summary.advancedFlows + ' Advanced Flows');
-        get('batchHeading').textContent = 'Loaded backup · ' + counts.join(' · ');
+        get('batchHeading').textContent = [data.backupName || 'Backup summary', ...counts].join(' · ');
         for (const device of devices) {
           const dependencies = (device.dependencies || []).map(id => names.get(id) || id);
           const detail = [device.id, device.driverId, device.dependencyKind];
           detail.push(Number.isInteger(device.settingsCount) ? device.settingsCount + ' settings captured' : 'No setting values in this snapshot');
           if (dependencies.length) detail.push('Depends on ' + dependencies.join(', '));
           detail.push(...(device.warnings || []));
-          item(get('batchSummary'), device.name, detail.filter(Boolean).join(' · '));
+          item(list, device.name, detail.filter(Boolean).join(' · '));
         }
-        get('batchSave').disabled = !!batchId;
-        get('batchLoaded').hidden = false;
       }
 
-      async function listBatches() {
-        const files = await request('/batch-list/', null);
-        const list = get('batchSaved');
-        list.replaceChildren(new Option('Choose a saved backup', ''));
-        for (const file of files) {
-          const label = file.unreadable ? 'Unreadable backup' : new Date(file.createdAt).toLocaleString() + ' · ' + file.count + ' devices';
-          list.add(new Option(label + ' · ' + file.id, file.id));
+      function renderSummaries() {
+        const restoring = activeSection === 'restore';
+        const singleMount = get(restoring ? 'snapshotRestoreSummary' : 'snapshotDraftPreview');
+        const batchMount = get(restoring ? 'batchRestoreSummary' : 'batchDraftPreview');
+        if (get('snapshotActions').parentElement !== singleMount) singleMount.append(get('snapshotActions'));
+        if (get('batchFilePanel').parentElement !== batchMount) batchMount.append(get('batchFilePanel'));
+        renderSnapshotSummary(restoring ? (restoreBackup?.kind === 'single' ? restoreBackup : null) : singleDraft);
+        renderBatchSummary(restoring ? (restoreBackup?.kind === 'multiple' ? restoreBackup : null) : batchDraft);
+        get('saveSnapshot').disabled = !singleDraft || !!singleDraft.id;
+        get('batchSave').disabled = !batchDraft || !!batchDraft.id;
+      }
+
+      async function listBackups(selectedKey = pendingSelection || saved.value) {
+        const [single, multiple] = await Promise.all([request('/snapshots/', null), request('/batch-list/', null)]);
+        const entries = [
+          ...single.map(item => ({ ...item, kind: 'single' })),
+          ...multiple.map(item => ({ ...item, kind: 'multiple' })),
+        ].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        savedBackups.clear();
+        saved.replaceChildren(new Option('Choose a saved backup', ''));
+        for (const entry of entries) {
+          const key = entry.kind + ':' + entry.id;
+          savedBackups.set(key, entry);
+          const kind = entry.kind === 'single' ? 'Single' : 'Multiple';
+          const date = entry.createdAt ? new Date(entry.createdAt).toLocaleString() : '';
+          saved.add(new Option([backupTitle(entry), kind, date, entry.id.slice(-8)].filter(Boolean).join(' · '), key));
         }
-        list.value = batchId || '';
-        updateBatchSavedSelection();
-        return files.length + ' saved backups.';
+        saved.value = savedBackups.has(selectedKey) ? selectedKey : '';
+        saved.disabled = !entries.length;
+        pendingSelection = '';
+        updateSavedSelection();
+        return entries.length ? '' : 'No backups saved on Homey.';
       }
 
-      function updateBatchSavedSelection() {
-        batchDeleteId = undefined;
-        get('batchDeleteConfirmation').hidden = true;
-        get('batchDeletePrompt').textContent = '';
-        get('batchLoad').disabled = get('batchDelete').disabled = !get('batchSaved').value;
+      function updateSavedSelection() {
+        removalKey = '';
+        get('removeConfirmation').hidden = true;
+        get('removePrompt').textContent = '';
+        get('removeBackup').disabled = get('loadBackup').disabled = !savedBackups.has(saved.value);
       }
 
-      function mode(multiple) {
-        clearBatchPlan();
-        cancelRestore();
-        updateBatchSavedSelection();
-        get('batchRadioControls').hidden = true;
-        get('singleSection').hidden = multiple;
-        batchControls.hidden = !multiple;
-        get('singleMode').setAttribute('aria-pressed', String(!multiple));
-        get('batchMode').setAttribute('aria-pressed', String(multiple));
-      }
+function mode(multiple) {
+    backupMode = multiple ? 'multiple' : 'single';
+    get('singleSection').hidden = multiple;
+    batchControls.hidden = !multiple;
+    setTabState(get('singleMode'), !multiple);
+    setTabState(get('batchMode'), multiple);
+    if (multiple) renderInventory();
+    updateBackupZwaveWarning();
+}
 
-      get('batchMode').onclick = () => {
-        mode(true);
-        renderInventory();
-        return run('batchLoadStatus', 'Loading saved backups…', listBatches);
-      };
+      get('batchMode').onclick = () => mode(true);
       get('singleMode').onclick = () => mode(false);
       get('batchRefresh').onclick = () => run('batchCaptureStatus', 'Refreshing…', async () => {
-        clearBatchPlan();
         const message = await refreshDevices();
         renderInventory();
-        if (batchState) renderSession(batchState);
         return message;
       });
       get('batchCapture').onclick = () => run('batchCaptureStatus', 'Creating backup…', async () => {
         const ids = deviceChoices.filter(entry => entry.checkbox.checked).map(entry => entry.id);
-        presentBatch(await request('/batch-capture/', { ids, includeDependencies: get('batchDependencies').checked }));
-        return 'Backup ready below. Save or export to keep it.';
+        batchDraft = { ...await request('/batch-capture/', { ids, includeDependencies: get('batchDependencies').checked }), kind: 'multiple' };
+        renderSummaries();
+        get('batchFilePanel').open = true;
+        return 'Backup created. Save it here or export it under Backup summary.';
       });
-      get('batchList').onclick = () => run('batchLoadStatus', 'Loading…', listBatches);
-      get('batchSaved').onchange = updateBatchSavedSelection;
-      get('batchLoad').onclick = () => run('batchLoadStatus', 'Loading…', async () => {
-        presentBatch(await request('/batch-load/?id=' + encodeURIComponent(get('batchSaved').value), null));
-        return 'Loaded saved backup.';
-      });
-      get('batchDelete').onclick = () => {
-        const list = get('batchSaved');
-        if (!list.value) return;
-        batchDeleteId = list.value;
-        get('batchDeletePrompt').textContent = list.selectedOptions[0].textContent;
-        get('batchDeleteConfirmation').hidden = false;
-      };
-      get('batchDeleteCancel').onclick = updateBatchSavedSelection;
-      get('batchDeleteConfirm').onclick = () => {
-        const list = get('batchSaved');
-        const id = batchDeleteId;
-        if (!id || list.value !== id) return;
-        return run('batchLoadStatus', 'Deleting backup…', async () => {
-          updateBatchSavedSelection();
-          await request('/batch-delete/', { id });
-          if (id === batchId) resetBatch();
-          list.remove(list.selectedIndex);
-          list.value = '';
-          updateBatchSavedSelection();
-          return 'Backup deleted.';
-        });
-      };
-      get('batchSave').onclick = () => run('batchFileStatus', 'Saving…', async () => {
-        const saved = await request('/batch-save/', { batch });
-        batchId = saved.id;
-        get('batchSave').disabled = true;
-        await listBatches();
-        return 'Saved on Homey.';
-      });
-      get('batchImport').onclick = () => run('batchLoadStatus', 'Validating…', async () => {
-        const password = get('batchImportPassword').value;
-        get('batchImportPassword').value = '';
-        presentBatch(await request('/batch-import/', { code: get('batchImportText').value, password }));
-        return 'Backup imported. Save to keep it on Homey.';
+
+      async function saveBackup(entry, inputId) {
+        const name = get(inputId).value.trim();
+        const single = entry.kind === 'single';
+        const body = single ? { snapshot: entry.snapshot, name } : { batch: entry.batch, name };
+        const result = await request(single ? '/snapshots/' : '/batch-save/', body);
+        entry.id = result.id;
+        entry.backupName = result.backupName;
+        pendingSelection = entry.kind + ':' + entry.id;
+      }
+
+      get('batchSave').onclick = () => run('batchCaptureStatus', 'Saving…', async () => {
+        await saveBackup(batchDraft, 'batchName');
+        renderSummaries();
+        return 'Saved on Homey. Open it from Restore.';
       });
       get('batchHideCode').onclick = clearCode;
-      get('batchExport').onclick = async () => {
-        let manual = false;
-        const access = accessGeneration;
-        await run('batchFileStatus', 'Preparing code…', async () => {
-          const password = get('batchPassword').value;
-          if (!password && !get('batchConsent').checked) return 'Enter a password or explicitly allow unprotected export.';
-          clearCode();
-          const result = await request('/batch-export/', { batch, password });
-          get('batchCode').value = result.code;
-          get('batchCodeBox').hidden = false;
-          try {
-            await navigator.clipboard.writeText(result.code);
-            return 'Transfer code copied.';
-          } catch {
-            manual = true;
-            return 'Copy the selected transfer code manually.';
-          }
-        });
-        if (manual && access === accessGeneration) {
-          get('batchCode').focus();
-          get('batchCode').select();
+      get('batchPassword').oninput = get('batchConsent').onchange = hideBatchCode;
+      get('batchExport').onclick = () => {
+        if (get('batchCode').value) return copyDisplayedCode(get('batchCode'), get('batchFileStatus'));
+        const password = get('batchPassword').value;
+        if (!password && !get('batchConsent').checked) {
+          get('batchFileStatus').textContent = 'Enter a password or explicitly allow unprotected export.';
+          return;
         }
+        clearCode();
+        const entry = activeSection === 'restore' ? restoreBackup : batchDraft;
+        return exportTransfer('/batch-export/', { batch: entry.batch, password }, 'batchCode', 'batchCodeBox', 'batchFileStatus');
       };
 
       function batchSelectionChanged() {
@@ -1638,68 +2052,155 @@
         get('batchPreview').textContent = 'Preview selected (' + count + ')';
       }
 
-      function chooseSource() {
+      function nextZigbee() {
+        const missing = batchState.rows.filter(row => row.status === 'manual' && row.zigbee && !deferredZigbee.has(row.id));
+        return missing.find(row => row.power === 'mains') || missing.find(row => row.power !== 'battery') || missing[0];
+      }
+
+      function chooseSource(keepRadio = false) {
         clearBatchPlan();
-        pairingCandidate = null;
+        showPairInspection();
+        if (!keepRadio) {
+          batchMatched = null;
+          get('batchRadioControls').hidden = true;
+          renderPairingGuide('batchPairing');
+        }
         const row = batchState.rows.find(entry => entry.id === batchSource.value);
-        get('batchPairPreview').hidden = true;
-        get('batchPairStatus').textContent = [row?.driverId, ...(row?.zwaveGuide?.steps || [])].filter(Boolean).join('\n');
-        get('batchInspect').hidden = !row || row.status !== 'manual' || !!row.zigbee;
-        get('batchRadio').hidden = !row?.zigbee;
+        const next = nextZigbee();
+        const skipped = deferredZigbee.has(row?.id);
+        const blockedByMains = row?.power === 'battery' && next?.power === 'mains';
+        get('batchPairStep').hidden = !row;
+        if (!row && get('batchOperation').parentElement === get('batchPairReview')) {
+          placeBatchOperation('batchDeviceReview');
+        }
+        get('batchNextControls').hidden = !next || next.id === row?.id;
+        get('batchNext').textContent = next ? 'Pair next · ' + next.name : '';
+        get('batchSourceName').textContent = row?.name || '';
+        get('batchSourceChooser').hidden = batchSource.options.length < 3;
+        get('batchPreviewMatch').hidden = !batchMatched;
+        get('batchPairStatus').textContent = (row?.zwaveGuide?.steps || []).join('\n');
+        const appPairing = row?.status === 'manual' && !row.zigbee;
+        get('batchInspect').hidden = !appPairing || !row.zwaveGuide;
+        get('batchPairDevice').hidden = !appPairing || !!row.zwaveGuide;
+        get('batchPairHandoff').hidden = true;
+        get('batchRadio').hidden = row?.status !== 'manual' || !row.zigbee;
+        get('batchZigbee').disabled = skipped || blockedByMains;
+        get('batchDefer').textContent = skipped ? 'Return to pairing queue' : 'Pair later';
+        get('batchPowerHint').textContent = skipped ? 'Set aside for this restore. You can return to it at any time.' :
+          blockedByMains ? 'Pair the mains-powered Zigbee devices first, or set them aside if they are unavailable.' :
+          row?.power === 'mains' ? 'Mains-powered Zigbee device' : row?.power === 'battery' ? 'Battery-powered Zigbee device' :
+            'Power source unknown. Choose mains-powered devices first if you know which they are.';
+        get('batchExisting').hidden = !row || !['manual', 'verify'].includes(row.status);
+        get('batchExisting').open = false;
         batchTarget.value = row?.targetId || '';
         batchTarget.onchange();
       }
 
-      function renderSession(state) {
+      function renderSession(state, matchedSourceId) {
+        const sameSession = state.sessionId === batchState?.sessionId;
+        const previousSource = matchedSourceId || (sameSession ? batchSource.value : '');
+        const selected = new Set(sameSession ? rowChoices.filter(entry => entry.checkbox.checked).map(entry => entry.row.id) : []);
         batchState = state;
         get('batchSession').hidden = false;
-        batchSource.replaceChildren(new Option('Choose an original device', ''));
-        batchSource.value = '';
+        batchSource.replaceChildren(new Option('Choose a device', ''));
         batchTarget.replaceChildren(new Option('Choose an existing device', ''));
-        for (const device of inventory || []) batchTarget.add(new Option(device.name + ' · ' + device.id, device.id));
+        const names = new Map(state.rows.map(row => [row.id, row.name]));
+        const targetNames = new Map();
+        for (const device of inventory || []) {
+          batchTarget.add(new Option(device.name + ' · ' + device.id, device.id));
+          targetNames.set(device.id, device.name);
+        }
         rowChoices = [];
         const list = get('batchRows');
         list.replaceChildren();
         for (const row of state.rows) {
           const ready = ['ready', 'recreate', 'verify'].includes(row.status);
-          const detail = [row.id, row.targetId && '→ ' + row.targetId, row.message, row.waitingFor?.join(', ')].filter(Boolean).join(' · ');
-          const entry = item(list, row.name + ' · ' + row.status, detail, ready);
+          const targetLabel = row.targetId && row.targetId !== row.id && 'Homey device: ' + (targetNames.get(row.targetId) || row.targetId);
+          const waiting = row.waitingFor?.map(id => names.get(id) || id).join(', ');
+          const entry = item(list, row.name, [targetLabel, row.message, waiting].filter(Boolean).join(' · '), ready, row.status);
+          entry.label.className = 'restore-row';
           if (ready) {
+            entry.checkbox.checked = selected.has(row.id);
             entry.checkbox.onchange = batchSelectionChanged;
             rowChoices.push({ row, checkbox: entry.checkbox });
           }
-          if (row.status !== 'waiting') batchSource.add(new Option(row.name + ' · ' + row.status + ' · ' + row.id, row.id));
+          if (row.status === 'manual' || row.status === 'verify' || (row.id === matchedSourceId && row.status === 'ready')) {
+            batchSource.add(new Option(row.name + ' · ' + restoreLabels[row.status], row.id));
+          }
         }
-        get('batchResult').textContent = state.flowResult ? displayJson(state.flowResult) : '';
-        chooseSource();
+        const next = nextZigbee();
+        const previous = state.rows.find(row => row.id === previousSource
+          && (row.status === 'manual' || row.status === 'verify' || (row.id === matchedSourceId && row.status === 'ready')));
+        batchSource.value = previous?.id || next?.id || state.rows.find(row => row.status === 'manual' || row.status === 'verify')?.id || '';
+        const restored = state.rows.filter(row => row.status === 'restored').length;
+        const missing = state.rows.filter(row => row.status === 'manual').length;
+        const waiting = state.rows.filter(row => row.status === 'waiting').length;
+        get('batchRestoreProgress').max = state.rows.length || 1;
+        get('batchRestoreProgress').value = restored;
+        get('batchProgressStatus').textContent = restored + ' of ' + state.rows.length + ' devices restored';
+        get('batchProgressDetail').textContent = [rowChoices.length + ' ready for review', missing + ' need pairing', waiting + ' waiting for members'].join(' · ');
+        get('batchReady').disabled = !rowChoices.some(entry => entry.row.status === 'ready');
+        const result = state.flowResult;
+        const flowStatus = result ? result.updated + ' updated · ' + (result.failed || 0) + ' failed · ' + (result.deferredIds?.length || 0) + ' deferred' : '';
+        showFlowResult(flowStatus, result);
+        chooseSource(!!matchedSourceId);
         batchSelectionChanged();
       }
 
-      async function reloadProgress() {
+      async function reloadProgress(matchedSourceId) {
         const id = batchState.sessionId;
         await refreshDevices();
         renderInventory();
-        renderSession(await request('/batch-state/?sessionId=' + encodeURIComponent(id), null));
+        renderSession(await request('/batch-state/?sessionId=' + encodeURIComponent(id), null), matchedSourceId);
         return 'Progress refreshed.';
       }
 
-      get('batchOpen').onclick = () => run('batchFileStatus', 'Checking device matches…', async () => {
+      async function openBatch() {
         clearBatchPlan();
         await refreshDevices();
         renderInventory();
-        const state = await request('/batch-open/', { batch, id: batchId });
-        batchId = state.sessionId;
-        get('batchSave').disabled = true;
+        const state = await request('/batch-open/', { batch: restoreBackup.batch, id: restoreBackup.id });
         renderSession(state);
-        get('batchStatus').textContent = '';
+        get('batchFilePanel').open = false;
+        placeBatchOperation('batchDeviceReview');
+        updateRestoreHeader();
         return 'Restore opened. Progress is saved on Homey.';
+      }
+
+      get('batchOpen').onclick = () => run('restoreCopyStatus', 'Checking device matches…', async () => {
+        if (!restoreBackup.id) {
+          await saveBackup(restoreBackup, 'importedBackupName');
+          updateRestoreHeader();
+          await listBackups().catch(() => {});
+        }
+        return openBatch();
       });
-      get('batchState').onclick = () => run('batchStatus', 'Checking devices…', reloadProgress);
-      batchSource.onchange = chooseSource;
+      get('batchState').onclick = () => {
+        placeBatchOperation('batchDeviceReview');
+        return run('batchStatus', 'Checking devices…', reloadProgress);
+      };
+      batchSource.onchange = () => chooseSource();
       batchTarget.onchange = () => {
         clearBatchPlan();
         get('batchManual').disabled = !batchTarget.value || !batchSource.value;
       };
+      get('batchRefreshPair').onclick = () => run('batchPairStatus', 'Refreshing devices…', async () => {
+        const sourceId = batchSource.value;
+        const handoff = !get('batchPairHandoff').hidden;
+        const inspection = pairingInspection;
+        await reloadProgress(sourceId);
+        const row = batchState.rows.find(entry => entry.id === sourceId);
+        if (row?.status === 'ready' && row.targetId) {
+          offerBatchMatch(row);
+          return 'Device matched. Preview its restore when ready.';
+        }
+        get('batchExisting').open = !get('batchExisting').hidden;
+        if (batchSource.value === sourceId) {
+          showPairInspection(inspection);
+          if (handoff) get('batchPairHandoff').hidden = false;
+        }
+        return 'Device list refreshed.';
+      });
       get('batchReady').onclick = () => {
         for (const entry of rowChoices) entry.checkbox.checked = entry.row.status === 'ready';
         batchSelectionChanged();
@@ -1713,64 +2214,166 @@
         return { sessionId: batchState.sessionId, sourceId: batchSource.value };
       }
 
+      function showPairInspection(inspection) {
+        pairingInspection = inspection || null;
+        get('batchPairInspection').hidden = !inspection;
+        get('batchInspectionReason').textContent = inspection?.reason || '';
+        get('batchInspectionIdentity').textContent = inspection
+          ? (inspection.identityFields?.join(', ') || 'None captured')
+          : '';
+        const steps = inspection?.steps?.map(step => {
+          if (!step.template) return step.id ? step.id + ' (custom view)' : '';
+          return step.id && step.id !== step.template ? step.id + ' (' + step.template + ')' : step.template + ' (standard template)';
+        }).filter(Boolean).join(' → ') || '';
+        get('batchInspectionStepsRow').hidden = !steps;
+        get('batchInspectionSteps').textContent = steps;
+        const discovery = inspection?.discovery;
+        get('batchInspectionDiscoveryRow').hidden = !discovery;
+        get('batchInspectionDiscovery').textContent = discovery
+          ? discovery.count + (discovery.count === 1 ? ' device found' : ' devices found')
+            + ' · ' + discovery.matches + (discovery.matches === 1 ? ' identity match' : ' identity matches')
+          : '';
+      }
+
       get('batchInspect').onclick = () => run('batchPairStatus', 'Checking original driver…', async () => {
         chooseSource();
         if (get('batchInspect').hidden) return 'Choose a device that supports inspection.';
         const info = await request('/batch-pair-inspect/', sourceRequest());
-        if (info.canCreate && info.fingerprint && ['credentials', 'ready'].includes(info.status)) {
-          pairingCandidate = info;
-          get('batchPairPreview').hidden = false;
-        }
         if (info.targetId) {
           batchTarget.value = info.targetId;
           batchTarget.onchange();
+          get('batchExisting').open = !!batchTarget.value;
         }
         const row = batchState.rows.find(entry => entry.id === batchSource.value);
         return [info.driverId, info.message, ...(row?.zwaveGuide?.steps || [])].filter(Boolean).join('\n');
       });
 
+      get('batchPairDevice').onclick = () => {
+        if (get('batchPairDevice').hidden) return;
+        placeBatchOperation('batchPairReview');
+        return run('batchPairStatus', 'Checking original driver…', async () => {
+          clearBatchPlan();
+          showPairInspection();
+          get('batchPairHandoff').hidden = true;
+          get('batchExisting').open = false;
+          const source = sourceRequest();
+          const info = await request('/batch-pair-inspect/', source);
+          showPairInspection(info.inspection);
+          if (info.canCreate && info.fingerprint && ['credentials', 'ready'].includes(info.status)) {
+            const preview = [{ ...source, targetId: 'pair', fingerprint: info.fingerprint }];
+            return prepareRestorePreview(preview, info.status === 'credentials');
+          }
+          if (info.targetId) {
+            await reloadProgress(source.sourceId);
+            const row = batchState.rows.find(entry => entry.id === source.sourceId);
+            if (row?.status === 'ready' && row.targetId === info.targetId) {
+              showPairInspection(info.inspection);
+              offerBatchMatch(row);
+              return 'Original device matched. Preview its restore when ready.';
+            }
+            return 'Refresh the device list and check the match again.';
+          }
+          if (['native', 'missing', 'ambiguous', 'unavailable'].includes(info.status)) {
+            const row = batchState.rows.find(entry => entry.id === source.sourceId);
+            const driver = info.driverId || row?.driverId;
+            get('batchHandoffDriver').textContent = driver ? 'Original driver · ' + driver : '';
+            get('batchPairHandoff').hidden = false;
+            get('batchExisting').open = true;
+          }
+          return info.inspection?.reason === info.message ? '' : info.message;
+        });
+      };
+
       function review(plan, prompt, changes) {
         batchPlan = plan;
         get('batchPrompt').textContent = prompt;
         get('batchChanges').textContent = displayJson(changes);
+        if (plan.flow) {
+          get('batchReviewSummary').textContent = changes.ready + ' ready · ' + changes.deferredIds.length + ' deferred';
+        } else {
+          const descriptions = changes.slice(0, 4).map(item => {
+            const details = item.changes;
+            const settings = details.changedSettings?.length;
+            const skipped = details.skippedSettings?.length;
+            const fields = [
+              details.group && 'recreate group',
+              item.targetId === 'recreate' && !details.group && 'recreate device',
+              details.pairing && 'pair through original driver',
+              details.before?.name !== details.after?.name && 'restore name',
+              details.before?.zone !== details.after?.zone && 'restore zone',
+              settings && settings + ' settings to update',
+              skipped && skipped + ' settings skipped',
+            ].filter(Boolean);
+            return item.name + ' — ' + (fields.join(', ') || 'save verified device mapping');
+          });
+          if (changes.length > 4) descriptions.push('And ' + (changes.length - 4) + ' more devices');
+          get('batchReviewSummary').textContent = descriptions.join('\n');
+        }
+        get('batchChangeDetails').open = false;
         get('batchCredentials').hidden = !plan.login;
-        get('batchConfirm').textContent = plan.flow ? 'Confirm Flow repair' : 'Confirm restore';
+        get('batchConfirm').textContent = plan.flow ? 'Confirm Flow repair'
+          : plan.steps[0]?.targetId === 'pair' ? 'Pair and restore' : 'Confirm restore';
         get('batchReview').hidden = false;
       }
 
-      function previewRows(inputs) {
-        return run('batchStatus', 'Checking proposed changes…', async () => {
-          clearBatchPlan();
-          const steps = [];
-          const reviewItems = [];
-          for (const input of inputs) {
-            const response = await request('/batch-preview/', input);
-            const row = batchState.rows.find(entry => entry.id === input.sourceId);
-            steps.push({ ...input, targetId: response.targetId, confirmed: response.confirmed });
-            reviewItems.push({ name: row.name, driver: row.driverId, sourceId: row.id, targetId: response.targetId, changes: response.changes });
-          }
-          if (!steps.length) return 'Select a device first.';
-          const login = steps[0].targetId === 'pair' && pairingCandidate?.status === 'credentials';
-          review({ steps, login }, 'Restore ' + steps.length + ' device(s) in sequence? Other devices will stay pending.', reviewItems);
-          return 'Review the changes below. Flow repair is a separate step.';
-        });
+      function previewRows(inputs, location = 'batchDeviceReview') {
+        placeBatchOperation(location);
+        return run('batchStatus', 'Checking proposed changes…', () => prepareRestorePreview(inputs));
+      }
+
+      async function prepareRestorePreview(inputs, login = false) {
+        clearBatchPlan();
+        const steps = [];
+        const reviewItems = [];
+        for (const input of inputs) {
+          const response = await request('/batch-preview/', input);
+          const row = batchState.rows.find(entry => entry.id === input.sourceId);
+          steps.push({ ...input, targetId: response.targetId, confirmed: response.confirmed });
+          reviewItems.push({ name: row.name, driver: row.driverId, sourceId: row.id, targetId: response.targetId, changes: response.changes });
+        }
+        if (!steps.length) return 'Select a device first.';
+        if (steps[0].targetId === 'pair') {
+          review({ steps, login }, 'Pair and restore this device?', reviewItems);
+          return login ? 'Enter your credentials for this pairing attempt.' : 'Review the pairing and restore before confirming.';
+        }
+        review({ steps }, steps.length === 1 ? 'Restore this device?' : 'Restore these ' + steps.length + ' devices?', reviewItems);
+        return 'Review the proposed changes before restoring.';
       }
 
       get('batchPreview').onclick = () => previewRows(rowChoices.filter(entry => entry.checkbox.checked)
         .map(entry => ({ sessionId: batchState.sessionId, sourceId: entry.row.id, targetId: entry.row.targetId })));
-      get('batchManual').onclick = () => previewRows([{ ...sourceRequest(), targetId: batchTarget.value }]);
-      get('batchPairPreview').onclick = () => previewRows([{ ...sourceRequest(), targetId: 'pair', fingerprint: pairingCandidate.fingerprint }]);
-      get('batchRepair').onclick = () => run('batchStatus', 'Checking Flows…', async () => {
-        clearBatchPlan();
-        const sessionId = batchState.sessionId;
-        const { confirmed, ready, deferredIds, deferredReasons } = await request('/batch-flow-preview/', { sessionId });
-        if (!(Array.isArray(ready) ? ready.length : ready)) {
-          get('batchResult').textContent = displayJson({ ready, deferredIds, deferredReasons });
-          return 'No Flow updates ready.';
-        }
-        review({ flow: { sessionId, confirmed } }, 'Update the ready Flows using the restored devices?', { ready, deferredIds, deferredReasons });
-        return 'Deferred Flows will stay pending.';
-      });
+      get('batchManual').onclick = () => previewRows([{ ...sourceRequest(), targetId: batchTarget.value }], 'batchPairReview');
+      get('batchPreviewMatch').onclick = () => {
+        if (!batchMatched || batchMatched.sourceId !== batchSource.value) return;
+        return previewRows([{ ...sourceRequest(), targetId: batchMatched.targetId }], 'batchPairReview');
+      };
+      function offerBatchMatch(row) {
+        batchMatched = { sourceId: row.id, targetId: row.targetId };
+        get('batchPreviewMatch').hidden = false;
+      }
+
+      function showFlowResult(message, details) {
+        get('batchFlowResultStatus').textContent = message;
+        get('batchFlowResultDetails').hidden = !details;
+        get('batchFlowResultDetails').open = false;
+        get('batchResult').textContent = details ? displayJson(details) : '';
+      }
+
+      get('batchRepair').onclick = () => {
+        placeBatchOperation('batchFlowReview');
+        return run('batchStatus', 'Checking Flows…', async () => {
+          clearBatchPlan();
+          const sessionId = batchState.sessionId;
+          const { confirmed, ready, deferredIds, deferredReasons } = await request('/batch-flow-preview/', { sessionId });
+          const readyCount = Array.isArray(ready) ? ready.length : ready;
+          if (!readyCount) {
+            showFlowResult(deferredIds.length + ' deferred', deferredIds.length ? { deferredIds, deferredReasons } : null);
+            return 'No Flow updates ready.';
+          }
+          review({ flow: { sessionId, confirmed } }, 'Update the ready Flows using the restored devices?', { ready: readyCount, deferredIds, deferredReasons });
+          return 'Review the Flow updates before applying.';
+        });
+      };
       get('batchCancel').onclick = clearBatchPlan;
       get('batchStop').onclick = () => {
         if (!batchRestoreRun) return;
@@ -1824,21 +2427,57 @@
 
       function updateLocks() {
         const pairing = pairingBusy || !!sessionId;
-        batchControls.disabled = get('batchMode').disabled = get('singleMode').disabled = pairing || taskBusy;
-        controls.disabled = restoreControls.disabled = probe.disabled = pairing || taskBusy;
-        get('converterTab').disabled = get('clearTokenBtn').disabled = pairing || !!batchRestoreRun;
+        for (const id of ['batchBackups', 'batchBackupFile', 'batchPairActions', 'batchRestoreActions', 'batchFlowActions',
+          'batchMode', 'singleMode', 'batchConfirm', 'batchCancel', 'restoreLibrary', 'restoreCopyActions',
+          'snapshotFileControls', 'snapshotDraftPreview', 'converterTab', 'backupTab', 'restoreTab']) {
+          get(id).disabled = pairing || taskBusy;
+        }
+        controls.disabled = restoreControls.disabled = pairing || taskBusy;
+        get('clearTokenBtn').disabled = pairing || !!batchRestoreRun;
         get('zigbeeStart').disabled = get('zigbeeCheck').disabled = pairing || taskBusy;
         get('zigbeeCancel').disabled = get('zigbeeRetry').disabled = pairingBusy;
         get('zigbeeWaiting').hidden = !sessionId;
         get('batchRadioWaiting').hidden = !sessionId || !batchPairing;
-        get('batchRadioCancel').disabled = get('batchRadioRetry').disabled = pairingBusy;
+        get('batchRadioProgress').hidden = !batchPairing || !pairing;
+        get('batchRadioCancel').disabled = pairingAction === 'cancel' || batchCancelQueued;
+        get('batchRadioRetry').disabled = pairingBusy;
       }
 
-      function selectSection(backup) {
-        get('converterTab').setAttribute('aria-pressed', String(!backup));
-        get('backupTab').setAttribute('aria-pressed', String(backup));
-        get('converterSection').hidden = backup;
-        get('backupSection').hidden = !backup;
+      function setTabState(tab, selected) {
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      }
+
+      function selectSection(section) {
+        if (activeSection === 'restore' && section !== 'restore') {
+          clearBatchPlan();
+          cancelRestore();
+        }
+        activeSection = section;
+        for (const [name, panel] of [['converter', 'converterSection'], ['backup', 'backupSection'], ['restore', 'restoreWorkspace']]) {
+          setTabState(get(name + 'Tab'), name === section);
+          get(panel).hidden = name !== section;
+        }
+        renderSummaries();
+      }
+
+      function wireTabKeys(ids) {
+        for (const [index, id] of ids.entries()) {
+          get(id).onkeydown = event => {
+            const next = {
+              ArrowLeft: (index + ids.length - 1) % ids.length,
+              ArrowRight: (index + 1) % ids.length,
+              Home: 0,
+              End: ids.length - 1,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            const tab = get(ids[next]);
+            if (tab.disabled) return;
+            tab.focus();
+            tab.click();
+          };
+        }
       }
 
       function request(path, body) {
@@ -1886,18 +2525,68 @@
         get('previewRestore').disabled = !target.value || !snapshot;
       }
 
-      function updateSavedSelection() {
-        get('removeConfirmation').hidden = true;
-        get('removePrompt').textContent = '';
-        get('removeSnapshot').disabled = get('loadSnapshot').disabled = !saved.value;
+      function hideSingleCode() {
+        get('transferBox').hidden = get('confirmExportBox').hidden = true;
+        get('transferCode').value = '';
+        get('exportStatus').textContent = '';
       }
 
       function clearTransfer() {
-        get('transferBox').hidden = get('confirmExportBox').hidden = true;
-        get('transferCode').value = get('exportPassword').value = '';
-        get('exportStatus').textContent = '';
+        hideSingleCode();
+        get('exportPassword').value = '';
         get('passwordBox').hidden = !protect.checked;
         get('exportWarning').hidden = protect.checked;
+      }
+
+      async function writePendingCode(response) {
+        try {
+          if (!navigator.clipboard?.write || typeof ClipboardItem !== 'function') return false;
+          const text = response.then(({ code }) => new Blob([code], { type: 'text/plain' }));
+          text.catch(() => {});
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      async function copyDisplayedCode(field, status) {
+        const code = field.value;
+        const current = () => code && field.value === code;
+        try {
+          await navigator.clipboard.writeText(code);
+          if (current()) status.textContent = 'Transfer code copied.';
+          return;
+        } catch {}
+        if (!current()) return;
+        field.focus();
+        field.select();
+        field.setSelectionRange?.(0, code.length);
+        try {
+          if (document.execCommand('copy')) {
+            status.textContent = 'Transfer code copied.';
+            return;
+          }
+        } catch {}
+        status.textContent = 'Automatic copy blocked. Tap Copy transfer code again or use Copy on the selected text.';
+      }
+
+      async function exportTransfer(path, body, fieldId, boxId, statusId) {
+        const access = accessGeneration;
+        const field = get(fieldId);
+        let fallback = false;
+        await run(statusId, 'Preparing transfer code…', async () => {
+          const response = request(path, body);
+          const pending = writePendingCode(response);
+          const { code } = await response;
+          const copied = await pending;
+          if (access !== accessGeneration) return;
+          field.value = code;
+          get(boxId).hidden = false;
+          fallback = !copied;
+          return copied ? 'Transfer code copied.' : 'Copying transfer code…';
+        });
+        if (fallback && access === accessGeneration) await copyDisplayedCode(field, get(statusId));
       }
 
       function displayJson(data) {
@@ -1934,6 +2623,7 @@
         const legacy = device?.settingsSchema?.some(item => item.id === 'zb_ieee_address');
         get('zigbeeSection').hidden = !identified && !legacy;
         get('zigbeeStatus').textContent = '';
+        renderPairingGuide('singlePairing');
         get('zigbeeOffer').hidden = get('zigbeeRetry').hidden = true;
         get('zigbeeCheck').hidden = !identified;
         const driver = device?.driverId?.startsWith('homey:') ? device.driverId : [device?.driverUri, device?.driverId].filter(Boolean).join(':');
@@ -1949,6 +2639,31 @@
         sessionId = null;
       }
 
+      function renderPairingGuide(prefix, guide) {
+        const panel = get(prefix + 'Guide');
+        const instruction = get(prefix + 'Instruction');
+        const image = get(prefix + 'Image');
+        const text = guide?.instruction || '';
+        const path = guide?.image || '';
+        if (instruction.textContent !== text) instruction.textContent = text;
+        instruction.hidden = !text;
+        if ((image.getAttribute('src') || '') !== path) {
+          if (path) image.setAttribute('src', path);
+          else image.removeAttribute('src');
+          image.hidden = !path;
+        }
+        if (!path) image.hidden = true;
+        panel.hidden = instruction.hidden && image.hidden;
+      }
+
+      for (const prefix of ['singlePairing', 'batchPairing']) {
+        const image = get(prefix + 'Image');
+        image.onerror = () => {
+          image.hidden = true;
+          get(prefix + 'Guide').hidden = get(prefix + 'Instruction').hidden;
+        };
+      }
+
       async function zigbee(action) {
         const tracking = action === 'status' || action === 'cancel';
         if (taskBusy || pairingBusy || tracking !== !!sessionId || (!snapshot && !batchPairing)) return;
@@ -1956,36 +2671,52 @@
         const access = accessGeneration;
         const status = get(batchPairing ? 'batchRadioStatus' : 'zigbeeStatus');
         const retry = get(batchPairing ? 'batchRadioRetry' : 'zigbeeRetry');
+        const guide = batchPairing ? 'batchPairing' : 'singlePairing';
         const body = tracking ? { sessionId } : batchPairing || { snapshot };
+        if (!tracking) renderPairingGuide(guide);
         clearTimeout(pollTimer);
         pairingBusy = true;
+        pairingAction = action;
         updateLocks();
-        target.value = '';
-        cancelRestore();
-        get('zigbeeOffer').hidden = retry.hidden = true;
+        if (!batchPairing) {
+          target.value = '';
+          cancelRestore();
+          get('zigbeeOffer').hidden = true;
+        }
+        retry.hidden = true;
         if (action !== 'status') status.textContent = { check: 'Checking devices…', start: 'Starting pairing…', cancel: 'Closing pairing…' }[action];
         try {
           const result = await request(batchPairing && !tracking ? '/batch-zigbee-start/' : '/zigbee-' + action + '/', body);
           if (access !== accessGeneration) return;
           if (!result?.status) throw new Error('Unexpected response from Homey.');
-          status.textContent = result.message || '';
           if (result.status === 'waiting') {
             sessionId = sessionId || result.sessionId;
             if (!sessionId) throw new Error('Pairing session ID missing. Check Homey before retrying.');
-            status.textContent = (result.message || 'Put only the original device into pairing mode.') + ' Keep this screen open.';
-            pollTimer = setTimeout(() => zigbee('status'), 3000);
+            if (batchCancelQueued) {
+              status.textContent = 'Closing pairing…';
+            } else {
+              renderPairingGuide(guide, result.guide);
+              const message = (result.message || 'Put only the original device into pairing mode. Waiting for Homey…') + ' Keep this screen open.';
+              if (status.textContent !== message) status.textContent = message;
+              pollTimer = setTimeout(() => zigbee('status'), 3000);
+            }
             return;
           }
+          renderPairingGuide(guide);
+          status.textContent = result.message || '';
           sessionId = null;
           if (batchPairing) {
             if (result.status === 'matched' && result.targetId) {
               const sourceId = batchPairing.sourceId;
-              await reloadProgress();
-              batchSource.value = sourceId;
-              chooseSource();
-              batchTarget.value = result.targetId;
-              batchTarget.onchange();
-              status.textContent += ' Verify the replacement and preview it before restoring.';
+              status.textContent = 'Device matched. Checking restore readiness…';
+              await reloadProgress(sourceId);
+              if (access !== accessGeneration) return;
+              const row = batchState.rows.find(entry => entry.id === sourceId);
+              if (row?.status !== 'ready' || row.targetId !== result.targetId) {
+                throw new Error('The match is no longer ready. Refresh progress to check this device.');
+              }
+              offerBatchMatch(row);
+              status.textContent = 'Original device matched. Preview its restore when ready.';
             }
             return;
           }
@@ -2011,9 +2742,13 @@
           }
         } finally {
           if (access === accessGeneration) {
+            const cancel = batchCancelQueued && !!sessionId;
+            batchCancelQueued = false;
             if (!sessionId) batchPairing = null;
             pairingBusy = false;
+            pairingAction = null;
             updateLocks();
+            if (cancel) await zigbee('cancel');
           }
         }
       }
@@ -2022,118 +2757,358 @@
       get('zigbeeStart').onclick = () => zigbee('start');
       get('zigbeeCancel').onclick = () => zigbee('cancel');
       get('zigbeeRetry').onclick = () => zigbee('status');
-      get('batchZigbee').onclick = () => {
-        if (taskBusy || pairingBusy || sessionId || get('batchRadio').hidden) return;
+      function startBatchZigbee() {
+        if (taskBusy || pairingBusy || sessionId || get('batchRadio').hidden || get('batchZigbee').disabled) return;
         clearBatchPlan();
         batchPairing = sourceRequest();
+        get('batchRadioTitle').textContent = 'Zigbee · ' + get('batchSourceName').textContent;
         get('batchRadioControls').hidden = false;
         return zigbee('start');
+      }
+      get('batchZigbee').onclick = startBatchZigbee;
+      get('batchDefer').onclick = () => {
+        const id = batchSource.value;
+        if (!deferredZigbee.delete(id)) {
+          deferredZigbee.add(id);
+          batchSource.value = nextZigbee()?.id || id;
+        }
+        chooseSource();
       };
-      get('batchRadioCancel').onclick = () => zigbee('cancel');
+      get('batchNext').onclick = () => {
+        if (taskBusy || pairingBusy || sessionId) return;
+        const next = nextZigbee();
+        if (!next) return;
+        batchSource.value = next.id;
+        chooseSource();
+        return startBatchZigbee();
+      };
+      get('batchRadioCancel').onclick = () => {
+        if (batchPairing && sessionId && pairingAction === 'status') {
+          batchCancelQueued = true;
+          get('batchRadioStatus').textContent = 'Closing pairing…';
+          updateLocks();
+          return;
+        }
+        return zigbee('cancel');
+      };
       get('batchRadioRetry').onclick = () => zigbee('status');
 
-      function showSnapshot(data) {
-        snapshot = data;
-        updateTargets();
-        get('snapshotActions').hidden = get('restoreSection').hidden = !data;
-        get('snapshotSource').textContent = data ? data.device.name + ' · ' + data.device.id + ' · ' + new Date(data.createdAt).toLocaleString() : '';
+      function renderSnapshotSummary(entry) {
+        const data = entry?.snapshot;
+        get('snapshotActions').hidden = !data;
+        get('snapshotSource').textContent = data
+          ? [entry.backupName, data.device.name, data.createdAt && new Date(data.createdAt).toLocaleString()].filter(Boolean).join(' · ')
+          : '';
+        const settingsCount = data?.version === 1 ? 0 : data?.device.savedSettingKeys?.length;
+        get('snapshotSettings').textContent = String(settingsCount ?? '—');
+        get('snapshotFlows').textContent = String(data?.flows?.length ?? '—');
+        get('snapshotAdvanced').textContent = String(data?.advancedFlows?.length ?? '—');
+        const warnings = [...(data?.warnings || [])];
+        if (data?.version === 1) warnings.unshift('Version 1 backups contain no setting values.');
+        get('snapshotWarnings').textContent = warnings.join(' ');
         protect.checked = false;
         clearTransfer();
-        get('importPassword').value = '';
         get('diagnosticLabel').textContent = data?.version === 2
           ? 'Diagnostic preview only. Setting values are hidden. Use the transfer code for import.'
-          : 'Version 1 JSON · private device and Flow identifiers, no saved setting values';
+          : 'Private device and Flow identifiers. No saved setting values.';
         preview.value = data ? displayJson(data) : '';
       }
 
-      async function refreshDevices() {
-        inventory = await request('/backup-devices/', null);
-        select.replaceChildren(new Option('Choose a device', ''));
-        inventory.forEach(device => select.add(new Option(device.name + ' — ' + device.id, device.id)));
-        select.disabled = !inventory.length;
-        inspect.disabled = true;
-        updateTargets();
-        return inventory.length + ' devices found.';
+      function updateRestoreHeader() {
+        const single = restoreBackup?.kind === 'single';
+        const multiple = restoreBackup?.kind === 'multiple';
+        const imported = !!restoreBackup?.imported;
+        const canSave = imported && !restoreBackup.id;
+        const canOpen = imported && multiple && !batchState;
+        get('restoreTypeBanner').hidden = !restoreBackup;
+        get('restoreType').textContent = single ? 'Single device' : 'Multiple devices';
+        get('restoreTitle').textContent = restoreBackup ? backupTitle(restoreBackup) : '';
+        get('singleRecovery').hidden = !single;
+        get('batchLoaded').hidden = !multiple;
+        get('restoreCopyActions').hidden = !canSave && !canOpen;
+        get('importedNameField').hidden = !canSave;
+        get('saveImported').hidden = !canSave;
+        get('batchOpen').hidden = !canOpen;
       }
+
+      function presentRestore(data) {
+        resetBatch();
+        restoreBackup = data;
+        snapshot = data?.kind === 'single' ? data.snapshot : null;
+        get('importedBackupName').value = '';
+        get('restoreCopyStatus').textContent = '';
+        get('batchFilePanel').open = true;
+        updateTargets();
+        get('restoreSection').hidden = !snapshot;
+        updateRestoreHeader();
+        renderSummaries();
+      }
+function singleFilteredDevices(query = '') {
+    const app = get('singleAppFilter').value;
+    const tech = get('singleTechFilter').value;
+
+    query = query.trim().toLowerCase();
+
+    return (inventory || []).filter(device => {
+        const deviceApp = device.appId || 'unknown';
+        const technologies = device.technologies?.length
+            ? device.technologies : ['Unknown'];
+
+        const search = (device.name + ' ' + device.id)
+            .toLowerCase();
+
+        return search.includes(query)
+            && (!app || deviceApp === app)
+            && (!tech || technologies.includes(tech));
+    });
+}
+
+function setSinglePickerOpen(open) {
+    const input = get('singleDeviceSearch');
+
+    input.parentElement.classList.toggle('open', open);
+    input.setAttribute('aria-expanded', String(open));
+}
+
+function renderSingleOptions(query = '') {
+    const container = get('singleDeviceOptions');
+
+    container.replaceChildren();
+
+    const devices = singleFilteredDevices(query)
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+    if (!devices.length) {
+        const empty = document.createElement('div');
+        empty.className = 'device-empty';
+        empty.textContent = 'No matching devices';
+        container.appendChild(empty);
+        return;
+    }
+
+    devices.forEach(device => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'device-option';
+        option.setAttribute('role', 'option');
+
+        const name = document.createElement('span');
+        name.className = 'device-option-name';
+        name.textContent = device.name;
+
+        const id = document.createElement('span');
+        id.className = 'device-option-id';
+        id.textContent = device.id;
+
+        option.append(name, id);
+
+        option.onmousedown = event => event.preventDefault();
+
+        option.onclick = () => {
+            select.value = device.id;
+            get('singleDeviceSearch').value = device.name;
+            setSinglePickerOpen(false);
+            select.dispatchEvent(new Event('change'));
+        };
+
+        container.appendChild(option);
+    });
+}
+
+function renderSingleFilters() {
+    const apps = new Map();
+    const technologies = new Map();
+
+    (inventory || []).forEach(device => {
+        apps.set(
+            device.appId || 'unknown',
+            device.appName || 'Unknown app'
+        );
+
+        const tech = device.technologies?.length
+            ? device.technologies : ['Unknown'];
+
+        tech.forEach(name => technologies.set(name, name));
+    });
+
+    setFilterOptions('singleAppFilter', 'All apps', apps);
+    setFilterOptions('singleTechFilter', 'All technologies', technologies);
+
+    const selected = singleFilteredDevices()
+        .find(device => device.id === select.value);
+
+    select.value = selected?.id || '';
+    get('singleDeviceSearch').value = selected?.name || '';
+    get('singleDeviceSearch').disabled = !inventory?.length;
+
+    inspect.disabled = !select.value;
+
+renderSingleOptions();
+setSinglePickerOpen(false);
+updateBackupZwaveWarning();
+}
+async function refreshDevices() {
+    inventory = await request('/backup-devices/', null);
+
+    const sourceId = select.value;
+
+    select.replaceChildren(new Option('Choose a device', ''));
+
+    inventory.forEach(device =>
+        select.add(new Option(device.name, device.id))
+    );
+
+    select.value = inventory.some(device => device.id === sourceId)
+        ? sourceId : '';
+
+    select.disabled = !inventory.length;
+
+    renderSingleFilters();
+    updateTargets();
+
+    return inventory.length + ' devices found.';
+}
 
       function loadInventory() {
         return run('snapshotStatus', 'Loading devices…', refreshDevices);
       }
 
-      function loadSaved(selectedId = '') {
-        return run('savedStatus', 'Loading saved snapshots…', async () => {
-          const items = await request('/snapshots/', null);
-          saved.replaceChildren(new Option('Choose a snapshot', ''));
-          for (const item of items) {
-            const date = item.createdAt ? new Date(item.createdAt).toLocaleString() + ' · ' : '';
-            saved.add(new Option(item.name + ' · ' + date + item.id, item.id));
-          }
-          saved.disabled = !items.length;
-          saved.value = selectedId;
-          updateSavedSelection();
-          return items.length ? 'Choose a saved snapshot to load or remove.' : 'No snapshots saved on Homey.';
-        });
-      }
+      get('converterTab').onclick = () => selectSection('converter');
+      get('backupTab').onclick = () => {
+        selectSection('backup');
+        if (!inventory) {
+          return run(backupMode === 'single' ? 'snapshotStatus' : 'batchCaptureStatus', 'Loading devices…', async () => {
+            const message = await refreshDevices();
+            renderInventory();
+            return message;
+          });
+        }
+      };
+      get('restoreTab').onclick = () => {
+        selectSection('restore');
+        return run('restoreLibraryStatus', 'Loading backups…', listBackups);
+      };
+      wireTabKeys(['converterTab', 'backupTab', 'restoreTab']);
+      wireTabKeys(['singleMode', 'batchMode']);
+select.onchange = () => {
+    inspect.disabled = !select.value;
+    updateBackupZwaveWarning();
+};
+      const singleSearch = get('singleDeviceSearch');
 
-      get('converterTab').onclick = () => selectSection(false);
-      get('backupTab').onclick = async () => {
-        selectSection(true);
-        const access = accessGeneration;
-        if (!select.options.length) await loadInventory();
-        if (access === accessGeneration && !saved.options.length) await loadSaved();
-      };
-      select.onchange = () => {
-        inspect.disabled = !select.value;
-        get('snapshotStatus').textContent = 'Inspect to replace the loaded snapshot.';
-      };
+singleSearch.onfocus = () => {
+    renderSingleOptions(select.value ? '' : singleSearch.value);
+    setSinglePickerOpen(true);
+};
+
+singleSearch.onclick = singleSearch.onfocus;
+
+singleSearch.oninput = () => {
+    select.value = '';
+    inspect.disabled = true;
+updateBackupZwaveWarning();
+    renderSingleOptions(singleSearch.value);
+    setSinglePickerOpen(true);
+};
+
+singleSearch.onkeydown = event => {
+    if (event.key === 'Escape') {
+        setSinglePickerOpen(false);
+    }
+};
+document.addEventListener('click', event => {
+    if (!singleSearch.parentElement.contains(event.target)) {
+        setSinglePickerOpen(false);
+    }
+});
+get('singleAppFilter').onchange =
+get('singleTechFilter').onchange = () => {
+    select.value = '';
+    singleSearch.value = '';
+    inspect.disabled = true;
+updateBackupZwaveWarning();
+    renderSingleOptions();
+    setSinglePickerOpen(false);
+};
       refresh.onclick = loadInventory;
-      inspect.onclick = () => run('snapshotStatus', 'Inspecting device…', async () => {
-        showSnapshot(await request('/backup-device/?id=' + encodeURIComponent(select.value), null));
-        return 'Snapshot loaded below. Save or copy it to keep it.';
+      get('refreshRestoreDevices').onclick = () => run('restoreStatus', 'Refreshing devices…', refreshDevices);
+      inspect.onclick = () => run('snapshotStatus', 'Creating backup…', async () => {
+        singleDraft = { snapshot: await request('/backup-device/?id=' + encodeURIComponent(select.value), null), kind: 'single' };
+        renderSummaries();
+        return 'Backup created. Save it here or export it under Backup summary.';
+      });
+      get('saveSnapshot').onclick = () => run('snapshotStatus', 'Saving…', async () => {
+        await saveBackup(singleDraft, 'snapshotName');
+        renderSummaries();
+        return 'Saved on Homey. Open it from Restore.';
       });
       saved.onchange = updateSavedSelection;
-      get('reloadSnapshots').onclick = () => loadSaved();
-      get('loadSnapshot').onclick = () => run('savedStatus', 'Loading snapshot…', async () => {
+      get('reloadBackups').onclick = () => run('restoreLibraryStatus', 'Refreshing backups…', listBackups);
+      get('loadBackup').onclick = () => run('restoreLibraryStatus', 'Opening backup…', async () => {
+        const entry = savedBackups.get(saved.value);
+        if (!entry) return 'Choose a backup.';
         updateSavedSelection();
-        showSnapshot(await request('/snapshot/?id=' + encodeURIComponent(saved.value), null));
-        return 'Snapshot loaded below.';
+        if (entry.kind === 'single') {
+          const { backupName, ...snapshot } = await request('/snapshot/?id=' + encodeURIComponent(entry.id), null);
+          presentRestore({ ...entry, backupName, snapshot });
+          await refreshDevices();
+          return 'Single-device backup opened.';
+        }
+        const batch = await request('/batch-load/?id=' + encodeURIComponent(entry.id), null);
+        presentRestore({ ...entry, ...batch });
+        return openBatch();
       });
-      get('removeSnapshot').onclick = () => {
-        get('removePrompt').textContent = 'Permanently delete this saved snapshot? ' + saved.selectedOptions[0].textContent;
+      get('removeBackup').onclick = () => {
+        if (!savedBackups.has(saved.value)) return;
+        removalKey = saved.value;
+        get('removePrompt').textContent = saved.selectedOptions[0].textContent;
         get('removeConfirmation').hidden = false;
       };
       get('cancelRemoval').onclick = updateSavedSelection;
-      get('confirmRemoval').onclick = () => run('savedStatus', 'Removing snapshot…', async () => {
-        const id = saved.value;
-        updateSavedSelection();
-        await request('/remove-snapshot/', { id });
-        saved.remove(saved.selectedIndex);
-        saved.value = '';
-        saved.disabled = saved.options.length === 1;
-        updateSavedSelection();
-        return 'Saved copy removed. The loaded preview stays available until you leave.';
-      });
-      get('importSnapshot').onclick = () => run('importStatus', 'Validating…', async () => {
-        const password = get('importPassword').value;
-        get('importPassword').value = '';
-        showSnapshot(await request('/import-snapshot/', { json: get('snapshotImport').value, password }));
-        get('snapshotImport').value = '';
-        return 'Snapshot loaded below. Save to keep it on Homey.';
-      });
-      get('saveSnapshot').onclick = async () => {
-        let savedId;
-        const access = accessGeneration;
-        await run('exportStatus', 'Saving snapshot…', async () => {
-          const result = await request('/snapshots/', { snapshot });
-          savedId = result.id;
-          return 'Saved on Homey.';
+      get('confirmRemoval').onclick = () => {
+        const key = removalKey;
+        const entry = savedBackups.get(key);
+        if (!entry || key !== saved.value) return;
+        return run('restoreLibraryStatus', 'Deleting backup…', async () => {
+          updateSavedSelection();
+          await request(entry.kind === 'single' ? '/remove-snapshot/' : '/batch-delete/', { id: entry.id });
+          const draft = entry.kind === 'single' ? singleDraft : batchDraft;
+          if (draft?.id === entry.id) draft.id = undefined;
+          if (pendingSelection === key) pendingSelection = '';
+          if (restoreBackup?.id === entry.id && restoreBackup.kind === entry.kind) presentRestore(null);
+          savedBackups.delete(key);
+          saved.remove(saved.selectedIndex);
+          saved.value = '';
+          saved.disabled = !savedBackups.size;
+          updateSavedSelection();
+          return 'Backup deleted.';
         });
-        if (access === accessGeneration && savedId) await loadSaved(savedId);
       };
+      get('importBackup').onclick = () => run('restoreImportStatus', 'Validating backup…', async () => {
+        const code = get('restoreImportText').value;
+        const password = get('restoreImportPassword').value;
+        get('restoreImportPassword').value = '';
+        const data = await request('/restore-import/', { code, password });
+        saved.value = '';
+        updateSavedSelection();
+        presentRestore({ ...data, imported: true });
+        get('restoreImportText').value = '';
+        if (data.kind === 'single') await refreshDevices();
+        return data.kind === 'single' ? 'Single-device backup imported.' : 'Multiple-device backup imported.';
+      });
+      get('saveImported').onclick = () => run('restoreCopyStatus', 'Saving imported backup…', async () => {
+        await saveBackup(restoreBackup, 'importedBackupName');
+        updateRestoreHeader();
+        renderSummaries();
+        await listBackups().catch(() => {});
+        return 'Saved on Homey.';
+      });
       protect.onchange = clearTransfer;
+      get('exportPassword').oninput = hideSingleCode;
       get('hideTransfer').onclick = clearTransfer;
       get('cancelExport').onclick = clearTransfer;
       get('copySnapshot').onclick = () => {
+        if (get('transferCode').value) return copyDisplayedCode(get('transferCode'), get('exportStatus'));
         if (protect.checked) return exportCode();
         clearTransfer();
         get('confirmExportBox').hidden = false;
@@ -2141,31 +3116,15 @@
       get('confirmExport').onclick = () => {
         if (!protect.checked && !get('confirmExportBox').hidden) return exportCode();
       };
-      async function exportCode() {
-        let manual = false;
-        const access = accessGeneration;
+      function exportCode() {
         const password = protect.checked ? get('exportPassword').value : '';
         clearTransfer();
         if (protect.checked && !password.trim()) {
           get('exportStatus').textContent = 'Enter a password to protect this code.';
           return;
         }
-        await run('exportStatus', 'Preparing transfer code…', async () => {
-          const { code } = await request('/export-snapshot/', { snapshot, password });
-          get('transferCode').value = code;
-          get('transferBox').hidden = false;
-          try {
-            await navigator.clipboard.writeText(code);
-            return 'Copied transfer code.';
-          } catch {
-            manual = true;
-            return 'Copy the selected transfer code manually.';
-          }
-        });
-        if (manual && access === accessGeneration) {
-          get('transferCode').focus();
-          get('transferCode').select();
-        }
+        const entry = activeSection === 'restore' ? restoreBackup : singleDraft;
+        return exportTransfer('/export-snapshot/', { snapshot: entry.snapshot, password }, 'transferCode', 'transferBox', 'exportStatus');
       }
       target.onchange = cancelRestore;
       repairFlows.onchange = cancelRestore;
@@ -2211,107 +3170,114 @@
           return 'Restore result for ' + result.name + '.' + summary + warning;
         });
       };
-      probe.onclick = () => run('probeStatus', 'Testing pairing access…', async () => {
-        get('probeResult').textContent = '';
-        const result = await request('/pairing-probe/', {});
-        get('probeResult').textContent = JSON.stringify(result, null, 2);
-        return 'Pairing test result';
-      });
       return () => {
         stopZigbee();
-        resetBatch();
+        accessGeneration++;
+        inventory = null;
+        singleDraft = batchDraft = null;
+        pendingSelection = '';
+        presentRestore(null);
         mode(false);
         deviceChoices = [];
         get('batchDevices').replaceChildren();
-        get('batchSaved').replaceChildren();
         get('batchFilter').value = '';
+        get('singleDeviceSearch').value = '';
+get('singleDeviceSearch').disabled = true;
+
+setFilterOptions('singleAppFilter', 'All apps', new Map());
+setFilterOptions('singleTechFilter', 'All technologies', new Map());
+
+get('singleDeviceOptions').replaceChildren();
+setSinglePickerOpen(false);
         setFilterOptions('batchAppFilter', 'All apps', new Map());
         setFilterOptions('batchTechFilter', 'All technologies', new Map());
-        updateBatchSavedSelection();
-        get('batchCaptureStatus').textContent = get('batchLoadStatus').textContent = get('batchHeading').textContent = '';
-        accessGeneration++;
-        inventory = null;
-        selectSection(false);
-        taskBusy = pairingBusy = false;
-        updateLocks();
+        savedBackups.clear();
         for (const picker of [select, target, saved]) {
           picker.replaceChildren();
+          picker.value = '';
           picker.disabled = true;
         }
+        for (const id of ['snapshotName', 'batchName', 'restoreImportText', 'restoreImportPassword']) get(id).value = '';
+        for (const id of ['snapshotStatus', 'batchCaptureStatus', 'restoreLibraryStatus', 'restoreImportStatus']) get(id).textContent = '';
         inspect.disabled = true;
         updateSavedSelection();
-        showSnapshot(null);
-        get('snapshotImport').value = '';
-        get('savedStatus').textContent = get('snapshotStatus').textContent = get('importStatus').textContent = '';
-        get('probeStatus').textContent = get('probeResult').textContent = '';
+        selectSection('converter');
+        taskBusy = pairingBusy = false;
+        pairingAction = null;
+        updateLocks();
       };
     }
 
-    function onHomeyReady(Homey) {
-      try { Homey.ready(); } catch (e) { /* ignore */ }
-
-      // --- Personal token handling ---
+    function initApiKey(Homey, resetBackup, loadConverterDevices) {
       const tokenInput = document.getElementById('personalToken');
       const saveTokenBtn = document.getElementById('saveTokenBtn');
       const clearTokenBtn = document.getElementById('clearTokenBtn');
       const apiBox = document.getElementById('apiBox');
       const apiHint = document.getElementById('apiHint');
       const appContent = document.getElementById('appContent');
-      const resetBackup = initBackupSection(Homey);
+      const status = document.getElementById('apiKeyStatus');
+      let busy = true;
 
-      function updateAppVisibility(hasToken) {
-        if (!hasToken) resetBackup();
+      function setTokenState(hasToken) {
+        tokenInput.type = hasToken ? 'text' : 'password';
+        tokenInput.value = hasToken ? 'Token is saved and encrypted' : '';
+        tokenInput.disabled = hasToken;
+        tokenInput.classList.toggle('token-saved-input', hasToken);
+        saveTokenBtn.hidden = hasToken;
+        clearTokenBtn.hidden = !hasToken;
+        appContent.hidden = !hasToken;
+        apiHint.hidden = hasToken;
         apiBox.open = !hasToken;
-        if (appContent) appContent.style.display = hasToken ? 'block' : 'none';
-        if (apiHint) {
-          apiHint.style.display = hasToken ? 'none' : 'block';
-        }
+        if (hasToken) loadConverterDevices();
+        else resetBackup();
       }
 
-      function setTokenUiState(hasToken) {
-        if (hasToken) {
-          tokenInput.type = 'text';
-          tokenInput.value = 'Token is saved and encrypted';
-          tokenInput.disabled = true;
-          tokenInput.classList.add('token-saved-input');
-          saveTokenBtn.style.display = 'none';
-          clearTokenBtn.style.display = 'inline-block';
-        } else {
-          tokenInput.type = 'password';
-          tokenInput.value = '';
-          tokenInput.placeholder = 'Paste your API key here';
-          tokenInput.disabled = false;
-          tokenInput.classList.remove('token-saved-input');
-          saveTokenBtn.style.display = 'inline-block';
-          clearTokenBtn.style.display = 'none';
-        }
+      function setBusy(pending) {
+        busy = pending;
+        saveTokenBtn.disabled = clearTokenBtn.disabled = pending;
       }
 
-      Homey.get('personal_api_token_active', (err, val) => {
-        const hasToken = !!val;
-        setTokenUiState(hasToken);
-        updateAppVisibility(hasToken);
-      });
-      saveTokenBtn.addEventListener('click', () => {
-        const t = tokenInput.value.trim();
-        if (!t) { return; }
-        Homey.set('personal_api_token', t, (err) => {
-          if (err) {
-            tokenInput.value = '';
-            tokenInput.placeholder = 'Could not save token. Please try again.';
-          } else {
-            setTokenUiState(true);
-            updateAppVisibility(true);
+      function updateToken(token) {
+        if (busy) return;
+        const saving = token !== null;
+        setBusy(true);
+        status.textContent = saving ? 'Saving API key…' : 'Clearing API key…';
+        Homey.api('POST', '/api-key/', { token }, (err, result) => {
+          setBusy(false);
+          if (err || result?.active !== saving) {
+            if (saving) tokenInput.value = '';
+            status.textContent = saving ? 'Could not save the API key. Try again.' : 'Could not clear the API key. Try again.';
+            return;
           }
+          setTokenState(result.active);
+          status.textContent = saving ? '' : 'API key cleared.';
         });
+      }
+
+      saveTokenBtn.addEventListener('click', () => {
+        const token = tokenInput.value.trim();
+        if (token && !saveTokenBtn.disabled) updateToken(token);
       });
       clearTokenBtn.addEventListener('click', () => {
-        Homey.unset('personal_api_token', () => {
-          setTokenUiState(false);
-          updateAppVisibility(false);
-        });
+        if (!clearTokenBtn.disabled) updateToken(null);
       });
-      // --- End token handling ---
+      Homey.api('GET', '/api-key/', null, (err, result) => {
+        setBusy(false);
+        if (err || typeof result?.active !== 'boolean') {
+          setTokenState(false);
+          status.textContent = 'Could not check the saved API key. Reload these settings to try again.';
+          return;
+        }
+        setTokenState(result.active);
+      });
+    }
+
+    function onHomeyReady(Homey) {
+      try { Homey.ready(); } catch (e) { /* ignore */ }
+      initApiKey(Homey, initBackupSection(Homey), () => {
+        loadDevices(Homey, '', 'old');
+        loadDevices(Homey, '', 'new');
+      });
       const oldSearchEl = document.getElementById('oldDeviceSearch');
       const newSearchEl = document.getElementById('newDeviceSearch');
       const repairModeEl = document.getElementById('repairMode');
@@ -2357,9 +3323,6 @@
         clearTimeout(newTimer);
         newTimer = setTimeout(() => loadDevices(Homey, e.target.value, 'new'), 300);
       });
-      // initial load for both selects
-      loadDevices(Homey, '', 'old');
-      loadDevices(Homey, '', 'new');
       updateTargetingVisibility();
       oldSearchEl.addEventListener('change', () => {
         refreshValidation(Homey);
@@ -2375,7 +3338,17 @@
         updateMappingTargetingConflict();
         maybeLoadCapabilities();
       });
+      function updateModeHint() {
+        const hints = {
+          full_swap: 'Replace the old device ID and keep the original capability IDs.',
+          full_swap_with_mapping: 'Keep matching capabilities and translate any others you map in advanced settings.',
+          mapped_capabilities_only: 'Move only the variable tokens you map in advanced settings. Other references stay on the old device.',
+        };
+        document.getElementById('modeHint').textContent = hints[conversionModeEl.value];
+      }
+      updateModeHint();
       conversionModeEl.addEventListener('change', () => {
+        updateModeHint();
         updateMappingTargetingConflict();
       });
       enableTargetingEl.addEventListener('change', () => {
@@ -2434,7 +3407,6 @@
 
           const headRow = document.createElement('tr');
           headRow.style.fontWeight = '600';
-          headRow.style.borderBottom = '1px solid #d7e6dd';
           ['UUID', 'Referenced in', ''].forEach(function(label) {
             const th = document.createElement('td');
             th.style.padding = '4px';
@@ -2445,7 +3417,6 @@
 
           res.forEach(function(o) {
             const row = document.createElement('tr');
-            row.style.borderBottom = '1px solid #eef4f0';
 
             const idCell = document.createElement('td');
             idCell.style.padding = '4px';
@@ -2456,7 +3427,7 @@
             const flowCell = document.createElement('td');
             flowCell.style.padding = '4px';
             flowCell.style.fontSize = '11px';
-            flowCell.style.color = '#777';
+            flowCell.style.color = 'var(--muted)';
             flowCell.textContent = Array.isArray(o && o.flows) ? o.flows.join(', ') : '';
 
             const actionCell = document.createElement('td');

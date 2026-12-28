@@ -6,6 +6,7 @@ const { supportedSettings } = require('./snapshot');
 const prefix = 'diagnostic_snapshot_';
 const maxSnapshots = 50;
 const maxBytes = 64 * 1024;
+const maxBackupName = 120;
 const writing = new WeakSet();
 const creatingKey = new WeakMap();
 const keyName = '_snapshot_key_v1';
@@ -19,10 +20,11 @@ const nullable = check => value => value === null || check(value);
 const array = (check, limit) => value => Array.isArray(value) && value.length <= limit
   && Object.keys(value).length === value.length && value.every(check);
 
-function record(fields) {
+function record(fields, optional = {}) {
   const keys = Object.keys(fields);
   return value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
-    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key) && fields[key](value[key]));
+    && keys.every(key => Object.hasOwn(value, key) && fields[key](value[key]))
+    && Object.keys(value).every(key => Object.hasOwn(fields, key) || (Object.hasOwn(optional, key) && optional[key](value[key])));
 }
 
 const flowList = nullable(array(record({ id: uuid, name: text }), 1024));
@@ -46,7 +48,7 @@ const diagnostic = version => record({
     ...(version === 2 ? { settings: value => value != null && Object.getPrototypeOf(value) === Object.prototype } : {}),
     dataKeys: array(identifier, 512),
     matchCandidates: array(record({ key: identifier, sha256: matches(/^[a-f0-9]{64}$/) }), 64),
-  }),
+  }, version === 2 ? { zigbeePower: value => value === 'mains' || value === 'battery' } : {}),
   flows: flowList,
   advancedFlows: flowList,
   warnings: array(matches(/^(Settings|Flows|Advanced Flows) (could not be read|returned no data)\.$/), 3),
@@ -139,26 +141,49 @@ function ids(settings) {
   return settings.getKeys().filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(uuid);
 }
 
-function load(settings, id) {
-  const snapshot = settings.get(storageKey(id));
-  if (snapshot == null) {
+function backupNameFields(name, { ignoreInvalid = false } = {}) {
+  const clean = typeof name === 'string' ? name.trim() : name;
+  if (clean == null || clean === '') {
+    return {};
+  }
+  if (typeof clean === 'string' && clean.length <= maxBackupName) {
+    return { backupName: clean };
+  }
+  if (ignoreInvalid) {
+    return {};
+  }
+  throw new Error(`Enter a backup name of up to ${maxBackupName} characters.`);
+}
+
+function loadEntry(settings, id) {
+  const record = settings.get(storageKey(id));
+  if (record == null) {
     throw new Error('Snapshot not found.');
   }
-  return snapshot.version === 1 ? validate(snapshot) : unseal(settings, snapshot);
+  if (record.version === 1) {
+    return { snapshot: validate(record) };
+  }
+  const { backupName, ...envelope } = record;
+  return { snapshot: unseal(settings, envelope), ...backupNameFields(backupName, { ignoreInvalid: true }) };
+}
+
+function load(settings, id) {
+  return loadEntry(settings, id).snapshot;
 }
 
 function list(settings) {
   return ids(settings).map(id => {
     try {
-      const { device, createdAt } = load(settings, id);
-      return { id, name: device.name, createdAt };
+      const { snapshot: { device, createdAt }, ...label } = loadEntry(settings, id);
+      return { id, name: device.name, createdAt, ...label };
     } catch {
       return { id, name: 'Unreadable snapshot', createdAt: '' };
     }
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-async function save(settings, snapshot) {
+async function save(settings, snapshot, name) {
+  const label = backupNameFields(name);
   if (writing.has(settings)) {
     throw new Error('Another snapshot is being saved. Try again.');
   }
@@ -172,8 +197,8 @@ async function save(settings, snapshot) {
   }
   writing.add(settings);
   try {
-    await settings.set(storageKey(id), await seal(settings, snapshot));
-    return { id };
+    await settings.set(storageKey(id), { ...await seal(settings, snapshot), ...label });
+    return { id, ...label };
   } finally {
     writing.delete(settings);
   }
@@ -188,4 +213,4 @@ async function remove(settings, id) {
   return { removed: true };
 }
 
-module.exports = { list, save, load, remove, validate, seal, unseal };
+module.exports = { list, save, load, loadEntry, remove, validate, seal, unseal, backupNameFields };

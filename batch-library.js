@@ -34,8 +34,8 @@ function list(settings) {
     const id = name.slice(prefix.length);
     if (name.startsWith(prefix) && uuid.test(id)) {
       try {
-        const { count, createdAt } = entry(settings, id);
-        return [{ id, count, createdAt }];
+        const { count, createdAt, backupName } = entry(settings, id);
+        return [{ id, count, createdAt, ...cryptoStore.backupNameFields(backupName, { ignoreInvalid: true }) }];
       } catch {
         return [{ id, count: null, createdAt: '', unreadable: true }];
       }
@@ -52,7 +52,8 @@ function unseal(settings, batch) {
   return cryptoStore.unseal(settings, batch, validate, limit);
 }
 
-async function save(settings, batch) {
+async function save(settings, batch, backupName) {
+  const label = cryptoStore.backupNameFields(backupName);
   const clean = validate(batch);
   const id = randomUUID();
   const name = key(id);
@@ -69,13 +70,13 @@ async function save(settings, batch) {
         throw new Error('Backup part failed readback.');
       }
     }
-    const metadata = { ...header, parts, count: clean.devices.length, createdAt: clean.createdAt };
+    const metadata = { ...header, parts, count: clean.devices.length, createdAt: clean.createdAt, ...label };
     saved.push(name);
     await settings.set(name, metadata);
     if (!isDeepStrictEqual(settings.get(name), metadata)) {
       throw new Error('Backup metadata failed readback.');
     }
-    return { id };
+    return { id, ...label };
   } catch {
     for (const part of saved.reverse()) {
       try {
@@ -86,8 +87,8 @@ async function save(settings, batch) {
   }
 }
 
-function load(settings, id) {
-  const { parts, format, iv, tag } = entry(settings, id);
+function loadEntry(settings, id) {
+  const { parts, format, iv, tag, backupName } = entry(settings, id);
   const ciphertext = [];
   for (let index = 0; index < parts; index++) {
     const value = settings.get(`${key(id)}_${index}`);
@@ -96,7 +97,14 @@ function load(settings, id) {
     }
     ciphertext.push(value);
   }
-  return unseal(settings, { format, iv, tag, ciphertext: ciphertext.join('') });
+  return {
+    batch: unseal(settings, { format, iv, tag, ciphertext: ciphertext.join('') }),
+    ...cryptoStore.backupNameFields(backupName, { ignoreInvalid: true }),
+  };
+}
+
+function load(settings, id) {
+  return loadEntry(settings, id).batch;
 }
 
 async function remove(settings, id) {
@@ -126,4 +134,4 @@ async function checkpoint(settings, id, state) {
   await settings.set(`${key(id)}_progress`, state);
 }
 
-module.exports = { list, load, save, remove, seal, unseal, progress, checkpoint, limit };
+module.exports = { list, load, loadEntry, save, remove, seal, unseal, progress, checkpoint, limit };

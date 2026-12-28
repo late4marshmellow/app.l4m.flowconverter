@@ -30,10 +30,10 @@ async function present(snapshot) {
 }
 
 function unpack(value) {
-  if (!value?.sealed) {
-    return snapshots.validate(value);
+  const { backupName, sealed, ...displayed } = value ?? {};
+  if (!sealed) {
+    return snapshots.validate(backupName === undefined ? value : displayed);
   }
-  const { sealed, ...displayed } = value;
   const snapshot = snapshots.unseal(getApp().homey.settings, sealed);
   if (!isDeepStrictEqual(displayed, summary(snapshot))) {
     throw new Error('Snapshot details changed. Load the snapshot again.');
@@ -195,7 +195,7 @@ async function withLabKey(callback) {
 const zigbee = new ZigbeeRecovery(openLabClient, {
   setTimeout: (callback, delay) => getApp().homey.setTimeout(callback, delay),
   clearTimeout: timer => getApp().homey.clearTimeout(timer),
-});
+}, () => getApp().homey.i18n?.getLanguage?.());
 let otherPairing = false;
 
 async function exclusivePairing(callback) {
@@ -235,17 +235,24 @@ async function presentBatch(batch) {
 }
 
 module.exports = {
+  async apiKeyStatus() {
+    return getApp().getApiKeyStatus();
+  },
+  async apiKeyUpdate({ body } = {}) {
+    return getApp().updateApiKey(body?.token, exclusivePairing);
+  },
   async batchCapture({ body } = {}) {
     return presentBatch(await withLabKey(client => batchBackup.capture(client, body?.ids, body?.includeDependencies === true)));
   },
   async batchSave({ body } = {}) {
-    return batchLibrary.save(getSettings(), batchLibrary.unseal(getSettings(), body?.batch));
+    return batchLibrary.save(getSettings(), batchLibrary.unseal(getSettings(), body?.batch), body?.name);
   },
   async batchList() {
     return batchLibrary.list(getSettings());
   },
   async batchLoad({ query } = {}) {
-    return { id: query?.id, ...await presentBatch(batchLibrary.load(getSettings(), query?.id)) };
+    const { batch, ...label } = batchLibrary.loadEntry(getSettings(), query?.id);
+    return { id: query?.id, ...label, ...await presentBatch(batch) };
   },
   async batchDelete({ body } = {}) {
     return exclusivePairing(() => batchRestore.remove(getSettings(), body?.id));
@@ -264,6 +271,13 @@ module.exports = {
     };
     return presentBatch(batchBackup.validate(batch));
   },
+  async importBackup({ body } = {}) {
+    const value = await transfer.importCode(body?.code, body?.password, batchLibrary.limit, batchLibrary.limit * 2);
+    if (value?.format === 'flowconverter-batch') {
+      return { kind: 'multiple', ...await presentBatch(batchBackup.validate(value)) };
+    }
+    return { kind: 'single', snapshot: await present(snapshots.validate(value)) };
+  },
   async batchOpen({ body } = {}) {
     const settings = getSettings();
     let id = body?.id;
@@ -272,7 +286,7 @@ module.exports = {
         throw new Error('Load this backup again before restoring.');
       }
     } else {
-      ({ id } = await batchLibrary.save(settings, batchLibrary.unseal(settings, body?.batch)));
+      ({ id } = await batchLibrary.save(settings, batchLibrary.unseal(settings, body?.batch), body?.name));
     }
     return withLabKey(client => batchRestore.read(client, settings, id));
   },
@@ -321,10 +335,11 @@ module.exports = {
     return snapshots.list(getApp().homey.settings);
   },
   async saveSnapshot({ body } = {}) {
-    return snapshots.save(getApp().homey.settings, unpack(body?.snapshot));
+    return snapshots.save(getApp().homey.settings, unpack(body?.snapshot), body?.name);
   },
   async loadSnapshot({ query } = {}) {
-    return present(snapshots.load(getApp().homey.settings, query?.id));
+    const { snapshot, ...label } = snapshots.loadEntry(getApp().homey.settings, query?.id);
+    return { ...await present(snapshot), ...label };
   },
   async removeSnapshot({ body } = {}) {
     return snapshots.remove(getApp().homey.settings, body?.id);
@@ -390,9 +405,6 @@ module.exports = {
   },
   async backupDevice({ query } = {}) {
     return present(await withLabKey(client => require('./snapshot').snapshotDevice(client, query?.id)));
-  },
-  async pairingProbe() {
-    return exclusivePairing(() => withLabKey(require('./pairing-probe')));
   },
 
   async getDevices({ query } = {}) {

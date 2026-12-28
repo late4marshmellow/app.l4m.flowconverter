@@ -115,6 +115,21 @@ function identity(device) {
   return { dataKeys, matchCandidates };
 }
 
+function zigbeePower(device, capabilities = device.capabilities) {
+  if (device.zigbeePower === 'mains' || device.zigbeePower === 'battery') {
+    return device.zigbeePower;
+  }
+  if (metadata(device.settings?.zb_device_type)?.trim().toLowerCase() === 'router') {
+    return 'mains';
+  }
+  const batteries = device.energy?.batteries;
+  if (capabilities.some(name => /^(measure|alarm)_battery(?:\.|$)/i.test(name))
+    || (Array.isArray(batteries) && batteries.some(battery => typeof battery === 'string' && battery.length))) {
+    return 'battery';
+  }
+  return 'unknown';
+}
+
 function matchesSavedIdentity(source, candidate) {
   const saved = source.matchCandidates || [];
   if (!saved.length || new Set(saved.map(item => item.key)).size !== saved.length) {
@@ -182,7 +197,7 @@ function supportedSettings(device, schema, { validateLegacy = false } = {}) {
   const values = device.settings || {};
   const settings = {};
   for (const item of deviceSchema(device, schema)) {
-    if (!validateLegacy && zwave.blockedSetting(item.id, device)) {
+    if (!validateLegacy && (zwave.blockedSetting(item.id, device) || /^(zb_device_type|zb_receive_when_idle)$/i.test(item.id))) {
       continue;
     }
     if (Object.hasOwn(values, item.id) && acceptsValue(item, values[item.id])) {
@@ -224,7 +239,10 @@ async function snapshotDevice(api, id, batch) {
     inspect('Flows', () => batch ? batch.flows(id) : api.flow.getFlows()),
     inspect('Advanced Flows', () => batch ? batch.advanced(id) : api.flow.getAdvancedFlows()),
   ]);
-  const capabilities = new Set([...(device.capabilities || []), ...Object.keys(device.capabilitiesObj || {})]);
+  const capabilities = [...new Set([...(device.capabilities || []), ...Object.keys(device.capabilitiesObj || {})])]
+    .filter(key => typeof key === 'string' && identifier.test(key)).sort();
+  const deviceIdentity = identity(device);
+  const power = zigbee.savedFingerprint(deviceIdentity) ? zigbeePower(device, capabilities) : 'unknown';
   const schema = deviceSchema(device, settings);
   return {
     format: 'flowconverter-device-diagnostic',
@@ -239,10 +257,11 @@ async function snapshotDevice(api, id, batch) {
       virtualClass: metadata(device.virtualClass),
       iconOverride: metadata(device.iconOverride),
       uiIndicator: metadata(device.uiIndicator),
-      capabilities: [...capabilities].filter(key => typeof key === 'string' && identifier.test(key)).sort(),
+      capabilities,
+      ...(power === 'unknown' ? {} : { zigbeePower: power }),
       settingsSchema: settings || schema.length ? schema.map(item => ({ id: item.id, type: item.type })) : null,
       settings: supportedSettings(device, settings),
-      ...identity(device),
+      ...deviceIdentity,
     },
     flows: flows && references(flows, id),
     advancedFlows: advancedFlows && references(advancedFlows, id, true),
@@ -250,4 +269,4 @@ async function snapshotDevice(api, id, batch) {
   };
 }
 
-module.exports = { listDevices, snapshotDevice, supportedSettings, deviceSchema, identity, matchesSavedIdentity };
+module.exports = { listDevices, snapshotDevice, supportedSettings, deviceSchema, identity, matchesSavedIdentity, zigbeePower };

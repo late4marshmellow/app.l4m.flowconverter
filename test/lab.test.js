@@ -6,7 +6,7 @@ const http = require('node:http');
 const api = require('../api');
 const { snapshotDevice } = require('../snapshot');
 
-test('Lab uses the saved key for discovery and never retries as owner', async t => {
+test('Lab uses the saved key for inventory and restore and never retries as owner', async t => {
   const requests = [];
   let ownerRequests = 0;
   let key = 'rejected';
@@ -30,22 +30,18 @@ test('Lab uses the saved key for discovery and never retries as owner', async t 
         device.name = data.name;
       }
       res.end(JSON.stringify(device));
-    } else if (req.method === 'GET') {
+    } else {
       res.statusCode = 404;
       res.end('{"error":"not_found"}');
-    } else if (req.method === 'DELETE') {
-      res.statusCode = 204;
-      res.end();
-    } else if (req.url.endsWith('/emit')) {
-      res.end('[{"name":"Test","data":{"secret":"excluded"}}]');
-    } else {
-      res.end(JSON.stringify({ ...data, id: 'session', views: [{ id: 'list_devices' }] }));
     }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
+  const settings = new Map();
+  settings.getKeys = () => [...settings.keys()];
   api.setApp({
     homey: {
+      settings,
       api: {
         getLocalUrl: () => `http://127.0.0.1:${server.address().port}`,
         getOwnerApiToken: () => {
@@ -56,29 +52,26 @@ test('Lab uses the saved key for discovery and never retries as owner', async t 
     },
     _withDecryptedToken: callback => callback(key),
   });
-  await assert.rejects(api.pairingProbe(), /401/);
-  assert.equal(ownerRequests, 0);
-  assert.equal(requests.length, 1);
   await assert.rejects(api.backupDevices(), /Devices permission.*401/);
-  requests.pop();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0][2], 'Bearer rejected');
   key = 'lab';
-  const result = await api.pairingProbe();
-  assert.equal(result.closed, true);
-  assert.deepEqual(result.devices, ['Test']);
-  const path = '/api/manager/drivers/pairsession';
-  assert.deepEqual(requests.slice(1).map(row => row.slice(0, 3)), [
-    ['POST', path, 'Bearer lab'],
-    ['POST', `${path}/session/emit`, 'Bearer lab'],
-    ['DELETE', `${path}/session`, 'Bearer lab'],
-    ['GET', `${path}/session`, 'Bearer lab'],
-  ]);
-  assert.equal(requests[2][3].event, 'list_devices');
   const snapshot = await snapshotDevice({
     devices: { getDevices: async () => [{ ...device, name: 'Restored' }] },
     flow: { getFlows: async () => ({}), getAdvancedFlows: async () => ({}) },
   }, device.id);
+  const { id } = await api.saveSnapshot({ body: { snapshot, name: 'Lighting before re-pair' } });
+  assert.deepEqual(await api.listSnapshots(), [{
+    id, name: 'Restored', createdAt: snapshot.createdAt, backupName: 'Lighting before re-pair',
+  }]);
+  const loaded = await api.loadSnapshot({ query: { id } });
+  assert.equal(loaded.backupName, 'Lighting before re-pair');
+  assert.equal(loaded.device.name, 'Restored');
+  const namedPreview = await api.previewRestore({ body: { snapshot: loaded, targetId: device.id } });
   const body = { snapshot, targetId: device.id };
-  const { previewId, before } = await api.previewRestore({ body });
+  const preview = await api.previewRestore({ body });
+  assert.deepEqual(namedPreview, preview);
+  const { previewId, before } = preview;
   const confirmed = { ...body, previewId, before };
   await assert.rejects(api.applyRestore({ body: { ...confirmed, targetId: 'other' } }), /Preview/);
   snapshot.device.name = 'Changed';
@@ -86,4 +79,6 @@ test('Lab uses the saved key for discovery and never retries as owner', async t 
   snapshot.device.name = 'Restored';
   assert.equal((await api.applyRestore({ body: confirmed })).name, 'Restored');
   assert.equal(requests.filter(([method]) => method === 'PUT').length, 1);
+  assert.ok(requests.slice(1).every(request => request[2] === 'Bearer lab'));
+  assert.equal(ownerRequests, 0);
 });

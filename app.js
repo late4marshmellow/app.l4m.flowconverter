@@ -1,7 +1,6 @@
 'use strict';
 
 const Homey = require('homey');
-const { HomeyAPIApp } = require('homey-api');
 const crypto = require('crypto');
 
 // AES-256-GCM settings key names.
@@ -9,6 +8,7 @@ const ALGO        = 'aes-256-gcm';
 const KEY_SETTING = '_tok_key';  // hex-encoded 32-byte AES key
 const ENC_SETTING = '_tok_enc';  // JSON { iv, ct, tag } (all base64)
 const ACT_SETTING = 'personal_api_token_active'; // boolean flag for UI
+const LEGACY_SETTING = 'personal_api_token';
 
 function redactSecrets(value) {
   const text = String(value || '');
@@ -32,14 +32,14 @@ class FlowConverterApp extends Homey.App {
   async onInit() {
     this.log('FlowConverterApp is running');
 
-    this._handlingTokenEncryption = false;  // re-entry guard for settings listeners
+    this._apiKeyEdits = Promise.resolve();
 
     try {
       // We don't initialize a global HomeyAPIApp anymore to avoid state leakage.
       this.log('App init finished without global HomeyAPIApp');
       await this._migrateOrApplyToken();
-    } catch (err) {
-      this.error(`Failed to create homeyApi: ${safeErrorMessage(err)}`);
+    } catch {
+      this.error('Failed to initialize API key storage');
     }
 
     // Inject app instance into API module for ManagerApi handler access.
@@ -54,35 +54,28 @@ class FlowConverterApp extends Homey.App {
 
     // Encrypt and apply when a new plain token arrives from the settings page.
     this.homey.settings.on('set', (key) => {
-      if (key === 'personal_api_token' && !this._handlingTokenEncryption) {
-        this.log('personal_api_token set — encrypting and applying');
-        this._encryptAndApplyToken().catch(err =>
-          this.error(`_encryptAndApplyToken failed: ${safeErrorMessage(err)}`)
-        );
-      }
-    });
-
-    // Clear all token material when the settings page unsets the plain token key.
-    this.homey.settings.on('unset', (key) => {
-      if (key === 'personal_api_token' && !this._handlingTokenEncryption) {
-        this.log('personal_api_token unset — clearing token material');
-        this._clearTokenMaterial().catch(err =>
-          this.error(`_clearTokenMaterial failed: ${safeErrorMessage(err)}`)
-        );
+      if (key === LEGACY_SETTING) {
+        this._queueApiKeyEdit(async () => {
+          const token = await this.homey.settings.get(LEGACY_SETTING);
+          if (typeof token === 'string' && token.trim()) {
+            await this._storeEncryptedToken(token.trim());
+          }
+          await this._unsetTokenSetting(LEGACY_SETTING);
+          await this._syncApiKeyStatus();
+        }).catch(() => this.error('Failed to migrate the API key'));
       }
     });
   }
 
   // On startup: migrate legacy plain token if needed, otherwise validate encrypted token exists.
   async _migrateOrApplyToken() {
-    const plain = await this.homey.settings.get('personal_api_token');
+    const plain = await this.homey.settings.get(LEGACY_SETTING);
     const enc   = await this.homey.settings.get(ENC_SETTING);
-    if (plain && !enc) {
-      this.log('Migrating legacy plain token to encrypted storage');
-      await this._encryptAndApplyToken();
-    } else if (enc) {
-      this.log('Encrypted token found on startup — ready for on-demand decryption');
+    if (!enc && typeof plain === 'string' && plain.trim()) {
+      await this._storeEncryptedToken(plain.trim());
     }
+    await this._unsetTokenSetting(LEGACY_SETTING);
+    await this._syncApiKeyStatus();
   }
 
   // Generate or retrieve the 32-byte AES key, persisting it if new.
@@ -142,43 +135,65 @@ class FlowConverterApp extends Homey.App {
     return await callback(plainToken);
   }
 
-  // Read the plain token written by the settings page, encrypt it, persist the
-  // ciphertext, and remove the plain value so it never stays on disk.
-  async _encryptAndApplyToken() {
-    const plainToken = await this.homey.settings.get('personal_api_token');
-    if (!plainToken) {
-      await this._clearTokenMaterial();
-      return;
-    }
+  async _storeEncryptedToken(token) {
+    const keyBuf = await this._getOrCreateEncKey();
     try {
-      const keyBuf = await this._getOrCreateEncKey();
-      try {
-        const encJson = this._encryptToken(keyBuf, plainToken);
-        await this.homey.settings.set(ENC_SETTING, encJson);
-        await this.homey.settings.set(ACT_SETTING, true);
-
-        // Remove the plain token. Guard prevents the unset listener from re-entering.
-        this._handlingTokenEncryption = true;
-        try {
-          await this.homey.settings.unset('personal_api_token');
-        } finally {
-          this._handlingTokenEncryption = false;
-        }
-
-        this.log('Token encrypted; plain value removed from settings');
-      } finally {
-        keyBuf.fill(0);
-      }
-    } catch (err) {
-      this.error(`Token encryption failed: ${safeErrorMessage(err)}`);
+      await this.homey.settings.set(ENC_SETTING, this._encryptToken(keyBuf, token));
+    } finally {
+      keyBuf.fill(0);
     }
   }
 
-  // Clear all token material from settings.
-  async _clearTokenMaterial() {
-    await this.homey.settings.unset(ENC_SETTING);
-    await this.homey.settings.unset(ACT_SETTING);
-    this.log('Token material cleared');
+  async _unsetTokenSetting(key) {
+    if (await this.homey.settings.get(key) != null) {
+      await this.homey.settings.unset(key);
+    }
+  }
+
+  async _syncApiKeyStatus(saved) {
+    const active = saved ?? Boolean(await this.homey.settings.get(ENC_SETTING));
+    try {
+      if (active) {
+        if (await this.homey.settings.get(ACT_SETTING) !== true) {
+          await this.homey.settings.set(ACT_SETTING, true);
+        }
+      } else {
+        await this._unsetTokenSetting(ACT_SETTING);
+      }
+    } catch {
+      this.error('Failed to sync the legacy API key status');
+    }
+    return { active };
+  }
+
+  _queueApiKeyEdit(edit) {
+    const pending = this._apiKeyEdits.then(edit);
+    this._apiKeyEdits = pending.catch(() => {});
+    return pending;
+  }
+
+  async getApiKeyStatus() {
+    await this._apiKeyEdits;
+    return { active: Boolean(await this.homey.settings.get(ENC_SETTING)) };
+  }
+
+  async updateApiKey(token, exclusivePairing) {
+    if (token !== null && (typeof token !== 'string' || !token.trim())) {
+      throw new Error('Enter a personal API key.');
+    }
+    return this._queueApiKeyEdit(() => exclusivePairing(async () => {
+      try {
+        await this._unsetTokenSetting(LEGACY_SETTING);
+        if (token === null) {
+          await this._unsetTokenSetting(ENC_SETTING);
+        } else {
+          await this._storeEncryptedToken(token.trim());
+        }
+        return await this._syncApiKeyStatus(token !== null);
+      } catch {
+        throw new Error(token === null ? 'Could not clear the API key.' : 'Could not save the API key.');
+      }
+    }));
   }
 }
 

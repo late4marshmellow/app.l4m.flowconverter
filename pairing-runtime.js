@@ -53,13 +53,38 @@ function possibleDuplicate(source, devices, id) {
     && device.name === source.name && (device.zone ?? null) === source.zone));
 }
 
-function template(session, id) {
-  if (session.type !== 'pair' || driverId(session) !== id || !Array.isArray(session.views)) {
-    return null;
-  }
-  const views = session.views.map(view => view?.template);
-  if (views.length === 3 && views[0] === 'login_credentials' && views[1] === 'list_devices' && views[2] === 'add_devices') {
-    return 'credentials';
+function publicIdentifier(value) {
+  return typeof value === 'string' && /^[a-z0-9_][a-z0-9_.-]{0,63}$/i.test(value) ? value : undefined;
+}
+
+function savedIdentityFields(source) {
+  return [...new Set((source.matchCandidates || []).map(item => publicIdentifier(item.key)).filter(Boolean))];
+}
+
+function pairingSteps(views) {
+  return views.slice(0, 24).flatMap(view => {
+    const id = publicIdentifier(view?.id);
+    const template = publicIdentifier(view?.template);
+    return id || template ? [{ ...(id && { id }), ...(template && { template }) }] : [];
+  });
+}
+
+function template(steps) {
+  const views = steps.map(view => view?.template);
+  const [login, list, add] = steps.slice(-3);
+  if (login?.template === 'login_credentials' && list?.template === 'list_devices' && add?.template === 'add_devices') {
+    const openingViews = steps.slice(0, -3);
+    if (!openingViews.length) {
+      return 'credentials';
+    }
+    const ids = steps.map(view => publicIdentifier(view?.id));
+    const loginNext = login.navigation?.next;
+    const listNext = list.navigation?.next;
+    const reachesList = loginNext == null || loginNext === list.id;
+    const reachesAdd = listNext == null || listNext === add.id;
+    if (ids.every(Boolean) && new Set(ids).size === ids.length && openingViews.every(view => !view.template) && reachesList && reachesAdd) {
+      return 'credentials';
+    }
   }
   if (views.length === 2 && views[0] === 'list_devices' && ['add_devices', 'add_my_devices'].includes(views[1])) {
     return 'ready';
@@ -91,22 +116,29 @@ function containsPassword(value, password) {
     .some(([name, item]) => /password|passwd|passphrase/i.test(name) || containsPassword(item, password));
 }
 
-async function discover(api, source, session, confirmation) {
+async function discover(api, source, session, confirmation, hasIdentity) {
   const id = driverId(source);
-  const mode = template(session, id);
-  if (nativeSoftware.has(id)) {
-    return mode === 'ready' && session.views.every(view => view.id === view.template) ?
-      recreateSoftware(api, source, session, confirmation) : result('native', id);
+  const mode = template(session.views);
+  const native = nativeSoftware.has(id);
+  if (!mode || (native && (mode !== 'ready' || !session.views.every(view => view.id === view.template)))) {
+    return result('native', id, { reason: 'The original driver uses a custom or unsupported pairing sequence.' });
   }
-  if (!mode) {
-    return result('native', id);
+  if (native) {
+    return recreateSoftware(api, source, session, confirmation);
+  }
+  if (!hasIdentity) {
+    return result('native', id, { reason: 'The driver offers standard pairing steps. This backup lacks a usable device identity for matching.' });
   }
   const { drivers } = api;
-  const fingerprint = signature(source, id, mode);
+  const procedure = session.views.map(view => [view?.id, view?.template, view?.navigation?.next]);
+  const fingerprint = signature(source, id, mode, procedure);
   const emit = (event, data) => drivers.emitPairingEvent({ ...request, id: session.id, event, data });
   if (mode === 'credentials') {
     if (!confirmation) {
-      return result(mode, id, { fingerprint });
+      const reason = session.views.length > 3
+        ? 'The driver offers standard sign-in and discovery after its opening screens.'
+        : 'The driver requires sign-in before it can look for the saved device.';
+      return result(mode, id, { fingerprint, reason });
     }
     if (confirmation.fingerprint !== fingerprint) {
       return result('stale', id);
@@ -126,20 +158,23 @@ async function discover(api, source, session, confirmation) {
   }
   const list = await emit('list_devices', {});
   if (!Array.isArray(list)) {
-    return result('native', id);
+    return result('native', id, { reason: 'The driver did not return a device list during discovery.' });
   }
   const hits = list.filter(item => item?.data && matchesSavedIdentity(source, item));
+  const discovery = { count: list.length, matches: hits.length };
   if (hits.length !== 1) {
-    return result(hits.length ? 'ambiguous' : 'missing', id);
+    const reason = hits.length ? 'Discovery returned multiple devices with the saved identity.'
+      : 'Discovery found no device with the complete saved identity.';
+    return result(hits.length ? 'ambiguous' : 'missing', id, { discovery, reason });
   }
   const [candidate] = hits;
   if ((candidate.class && candidate.class !== source.class) || (candidate.driverId && driverId(candidate) !== id)
     || containsPassword(candidate, confirmation?.credentials?.password)) {
-    return result('native', id);
+    return result('native', id, { discovery, reason: 'The discovered match failed the compatibility or credential safety check.' });
   }
   const proof = mode === 'credentials' ? fingerprint : signature(fingerprint, candidate.data);
   if (!confirmation) {
-    return result('ready', id, { fingerprint: proof });
+    return result('ready', id, { fingerprint: proof, discovery, reason: 'Discovery verified one device with the saved identity.' });
   }
   if (confirmation.fingerprint !== proof) {
     return result('stale', id);
@@ -172,11 +207,15 @@ async function recreateSoftware(api, source, session, confirmation) {
   if (list?.length !== 1 || typeof candidate?.data?.id !== 'string' || !candidate.data.id.trim()
     || Object.keys(candidate.data).length !== 1 || (candidate.class && candidate.class !== source.class)
     || (candidate.driverId && driverId(candidate) !== id) || containsPassword(candidate)) {
-    return result('native', id);
+    return result('native', id, { reason: 'The driver did not offer a single usable software device.' });
   }
   const fingerprint = signature(source, id, 'native-software');
   if (!confirmation) {
-    return result('ready', id, { fingerprint, message: 'The original driver can create a new software device. Review the restore before applying.' });
+    return result('ready', id, {
+      fingerprint,
+      message: 'The original driver can create a new software device. Review the restore before applying.',
+      reason: 'The standard creation step returned one usable software device.',
+    });
   }
   if (confirmation.fingerprint !== fingerprint) {
     return result('stale', id);
@@ -202,6 +241,14 @@ async function recreateSoftware(api, source, session, confirmation) {
   return result('unknown', id);
 }
 
+function canInspectWithoutIdentity(id, connectivity, path) {
+  if (connectivity.length) {
+    return connectivity.every(value => /^(cloud|lan|wifi|wi-fi|ethernet|virtual|software)$/i.test(value));
+  }
+  const appId = /^homey:app:([a-z0-9_.-]+):/i.exec(id)?.[1];
+  return Boolean(appId && path.startsWith(`/app/${appId.toLowerCase()}/drivers/`));
+}
+
 async function run(api, source, confirmation) {
   const id = driverId(source);
   if (running) {
@@ -211,10 +258,13 @@ async function run(api, source, confirmation) {
   try {
     const native = nativeSoftware.get(id) === source.class;
     const candidates = source.matchCandidates || [];
-    if (!source.id || !source.class || (!native && (!id?.startsWith('homey:app:') || !candidates.length))
-      || candidates.some(item => item.key.startsWith('zb_'))
-      || new Set(candidates.map(item => item.key)).size !== candidates.length) {
-      return result('native', id);
+    const uniqueIdentityFields = new Set(candidates.map(item => item.key)).size === candidates.length;
+    const hasIdentity = candidates.length > 0 && uniqueIdentityFields;
+    if (!source.id || !source.class || (!native && !id?.startsWith('homey:app:')) || candidates.some(item => item.key.startsWith('zb_'))) {
+      return result('native', id, { reason: 'This backup uses a different recovery path or lacks original driver information.' });
+    }
+    if (((confirmation || native) && !uniqueIdentityFields) || (confirmation && !native && !hasIdentity)) {
+      return result('native', id, { reason: 'This backup lacks a usable device identity for matching.' });
     }
     const { state, devices } = await inventory(api, source, id);
     if (state) {
@@ -226,11 +276,15 @@ async function run(api, source, confirmation) {
     const drivers = Object.values(await api.drivers.getDrivers(request));
     const driver = drivers.find(item => item.id === id || `${item.ownerUri || item.uri}:${item.id}` === id);
     if (!driver?.ready || !driver.pair || driver.deprecated) {
-      return result('unavailable', id);
+      return result('unavailable', id, { reason: 'Homey’s catalog has no active pairing driver for this backup.' });
     }
-    if (driver.connectivity?.some(value => /zigbee|zwave|z-wave|matter|thread|rf433|infrared/i.test(value))
-      || (!native && driver.userPath?.includes('/vdevice/'))) {
-      return result('native', id);
+    const connectivity = [driver.connectivity].flat().filter(value => typeof value === 'string');
+    const path = typeof driver.userPath === 'string' ? driver.userPath.toLowerCase() : '';
+    if (connectivity.some(value => /zigbee|zwave|z-wave|matter|thread|rf433|infrared/i.test(value)) || (!native && path.includes('/vdevice/'))) {
+      return result('native', id, { reason: 'The original driver uses a Homey-managed pairing procedure.' });
+    }
+    if (!native && !hasIdentity && !canInspectWithoutIdentity(id, connectivity, path)) {
+      return result('native', id, { reason: 'This backup lacks a usable identity and the driver catalog does not confirm app-layer pairing.' });
     }
     const pairsession = { type: 'pair', driverId: id };
     if (source.zone) {
@@ -241,16 +295,24 @@ async function run(api, source, confirmation) {
       return result('unconfirmed', id);
     }
     let outcome;
+    let steps;
     try {
-      outcome = await discover(api, source, session, confirmation);
+      if (session.type === 'pair' && driverId(session) === id && Array.isArray(session.views)) {
+        if (!confirmation) {
+          steps = pairingSteps(session.views);
+        }
+        outcome = await discover(api, source, session, confirmation, hasIdentity);
+      } else {
+        outcome = result('native', id, { reason: 'Homey returned a session with a different driver or an unrecognized pairing format.' });
+      }
     } catch {
-      outcome = result('native', id);
+      outcome = result('native', id, { reason: 'The driver stopped responding during pairing inspection.' });
     } finally {
       if (!(await close(api.drivers, session.id))) {
         outcome = result('unconfirmed', id);
       }
     }
-    return outcome;
+    return steps ? { ...outcome, steps } : outcome;
   } catch (error) {
     return result(error?.statusCode === 409 ? 'busy' : 'unavailable', id);
   } finally {
@@ -258,8 +320,17 @@ async function run(api, source, confirmation) {
   }
 }
 
-function inspect(api, source) {
-  return run(api, source);
+async function inspect(api, source) {
+  const { reason, steps, discovery, ...outcome } = await run(api, source);
+  return {
+    ...outcome,
+    inspection: {
+      reason: reason || outcome.message,
+      identityFields: savedIdentityFields(source),
+      ...(steps && { steps }),
+      ...(discovery && { discovery }),
+    },
+  };
 }
 
 async function create(api, source, fingerprint, credentials) {
@@ -273,4 +344,4 @@ async function create(api, source, fingerprint, credentials) {
   return outcome.targetId;
 }
 
-module.exports = { inspect, create, closePairingSession: close };
+module.exports = { inspect, create, closePairingSession: close, savedIdentityFields };

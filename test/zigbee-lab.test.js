@@ -20,7 +20,12 @@ test('Lab pairs with the saved driver and confirms hardware before restoring set
   const flow = { id: randomUUID(), name: 'Temp', cards: { start: { type: 'trigger', id: `homey:device:${source.id}:changed` } } };
   const session = {
     id: randomUUID(), type: 'pair', driverId: 'homey:virtualdriverzigbee:driver', views: [{ id: 'add_node' }],
-    zigbee: { driverName: 'Climate', manufacturerName: ['Example'], productId: ['Sensor'] },
+    zigbee: {
+      driverName: 'Climate',
+      manufacturerName: ['Example'],
+      productId: ['Sensor'],
+      learnmode: { instruction: { en: 'Hold the button.', nl: 'Houd de knop ingedrukt.' }, image: '/drivers/sensor/assets/learnmode.svg' },
+    },
   };
   let inventory = [source];
   const calls = [];
@@ -68,7 +73,10 @@ test('Lab pairs with the saved driver and confirms hardware before restoring set
   });
   const settings = new Map();
   lab.setApp({
-    homey: { settings, setTimeout, clearTimeout, api: { getLocalUrl: () => `http://127.0.0.1:${server.address().port}` } },
+    homey: {
+      settings, setTimeout, clearTimeout, i18n: { getLanguage: () => 'nl' },
+      api: { getLocalUrl: () => `http://127.0.0.1:${server.address().port}` },
+    },
     _withDecryptedToken: callback => callback('test-key'),
   });
   const snapshot = await lab.backupDevice({ query: { id: source.id } });
@@ -80,6 +88,10 @@ test('Lab pairs with the saved driver and confirms hardware before restoring set
   assert.equal((await lab.zigbeeCheck({ body })).canStart, true);
   const started = await lab.zigbeeStart({ body });
   assert.equal(started.status, 'waiting');
+  assert.deepEqual(started.guide, {
+    instruction: 'Houd de knop ingedrukt.',
+    image: '/app/test.original/drivers/sensor/assets/learnmode.svg',
+  });
   assert.notEqual(started.sessionId, session.id);
   assert.equal(calls.find(c => c.route === 'POST drivers/pairsession').body.driverId, driver.id);
   assert.equal(calls.find(c => c.route.endsWith('/emit')).body.event, 'options');

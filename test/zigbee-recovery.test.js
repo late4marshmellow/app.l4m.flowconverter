@@ -26,7 +26,7 @@ function fail(statusCode) {
   };
 }
 
-function fixture() {
+function fixture({ pairSession = session, getLanguage } = {}) {
   const devices = [];
   const calls = [];
   const timers = new Map();
@@ -37,7 +37,7 @@ function fixture() {
       getDrivers: async () => [driver],
       createPairSession: async options => {
         calls.push(options);
-        return session;
+        return pairSession;
       },
       emitPairingEvent: async options => calls.push(options),
       emitPairingHeartbeat: async ({ id }) => calls.push(['heartbeat', id]),
@@ -51,7 +51,7 @@ function fixture() {
       return callback;
     },
     clearTimeout: callback => timers.delete(callback),
-  });
+  }, getLanguage);
   return { recovery, timers, calls, api, devices };
 }
 
@@ -62,6 +62,7 @@ test('uses only the saved app driver and supplies model filters from the Zigbee 
   const start = await recovery.start(source);
   assert.equal(start.status, 'waiting');
   assert.ok(start.sessionId);
+  assert.equal(start.guide, undefined);
   assert.doesNotMatch(JSON.stringify(start), /private|0123456789abcdef/);
   assert.deepEqual(calls[0].pairsession, { type: 'pair', driverId, zoneId: source.zone });
   assert.equal(calls[1].id, session.id);
@@ -82,6 +83,47 @@ test('uses only the saved app driver and supplies model filters from the Zigbee 
   assert.deepEqual(calls.slice(3), [['delete', session.id]]);
   assert.equal(timers.size, 0);
   assert.equal(api.__token, undefined);
+});
+
+test('carries original driver instructions and image through active status and resume', async () => {
+  const pairSession = {
+    ...session,
+    zigbee: {
+      ...zigbee,
+      learnmode: {
+        instruction: { en: 'Hold the button.', no: 'Trykk &amp; hold.<br><br>Vent på lyset.' },
+        image: '/drivers/bulb/assets/learnmode.svg',
+        private: 'not for the browser',
+      },
+    },
+  };
+  const { recovery, api } = fixture({ pairSession, getLanguage: () => 'no-NO' });
+  const started = await recovery.start(source);
+  assert.deepEqual(started.guide, {
+    instruction: 'Trykk & hold.\n\nVent på lyset.',
+    image: '/app/test.example/drivers/bulb/assets/learnmode.svg',
+  });
+  assert.deepEqual((await recovery.check(api, source)).guide, started.guide);
+  assert.deepEqual((await recovery.status(started.sessionId)).guide, started.guide);
+  assert.equal((await recovery.status(started.sessionId, true)).guide, undefined);
+});
+
+test('falls back to English and restricts guide images to assets of the original app', async () => {
+  const allowed = '/app/test.example/assets/guide.png';
+  for (const image of [allowed, 'https://example.invalid/guide.png', '/app/other.app/guide.png',
+    '/drivers/../assets/guide.png', '/drivers/%2e%2e/assets/guide.png', '/drivers/guide.png?token=private']) {
+    const pairSession = {
+      ...session,
+      zigbee: {
+        ...zigbee,
+        learnmode: { instruction: { en: '<p>Hold the button.</p><script>Private data</script>' }, image },
+      },
+    };
+    const { recovery } = fixture({ pairSession, getLanguage: () => 'es' });
+    const started = await recovery.start(source);
+    assert.deepEqual(started.guide, { instruction: 'Hold the button.', image: image === allowed ? allowed : '' });
+    await recovery.status(started.sessionId, true);
+  }
 });
 
 test('never starts pairing for matched hardware or invalid identity', async () => {

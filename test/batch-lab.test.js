@@ -48,7 +48,10 @@ test('batch routes recover a credential-paired device through the SDK and resume
     cards: { first: { id: `homey:device:${source.id}:on` }, second: { id: `homey:device:${peer.id}:off` } },
   };
   const sessionId = randomUUID();
-  const views = ['login_credentials', 'list_devices', 'add_devices'].map(template => ({ id: template, template }));
+  const views = [
+    { id: 'info' }, { id: 'start' },
+    ...['login_credentials', 'list_devices', 'add_devices'].map(template => ({ id: template, template })),
+  ];
   const calls = [];
   let sessionOpen = false;
   let authenticated = false;
@@ -99,11 +102,15 @@ test('batch routes recover a credential-paired device through the SDK and resume
   const { code } = await lab.batchExport({ body: { batch: captured.batch, password: 'transfer-password' } });
   const imported = await lab.batchImport({ body: { code, password: 'transfer-password' } });
   assert.equal(imported.summary.devices.length, 2);
-  const opened = await lab.batchOpen({ body: { batch: imported.batch } });
+  const opened = await lab.batchOpen({ body: { batch: imported.batch, name: 'Imported switches' } });
+  assert.equal((await lab.batchLoad({ query: { id: opened.sessionId } })).backupName, 'Imported switches');
   devices.delete(source.id);
   const body = { sessionId: opened.sessionId, sourceId: source.id, targetId: 'pair' };
   const inspection = await lab.batchPairInspect({ body });
   assert.equal(inspection.status, 'credentials');
+  assert.deepEqual(inspection.inspection.steps, views);
+  assert.deepEqual(inspection.inspection.identityFields, ['id']);
+  assert.match(inspection.inspection.reason, /standard sign-in and discovery after its opening screens/);
   body.fingerprint = inspection.fingerprint;
   const { confirmed } = await lab.batchPreview({ body });
   const credentials = { username: 'fixture', password };
@@ -132,10 +139,11 @@ test('batch routes recover a credential-paired device through the SDK and resume
   assert.equal(result.flowResult.updated, 1);
   assert.equal(flowWrites, 1);
   assert.equal(flow.cards.first.id, `homey:device:${targetId}:on`);
-  const other = await lab.batchSave({ body: { batch: imported.batch } });
+  const other = await lab.batchSave({ body: { batch: imported.batch, name: 'Switch backup' } });
+  assert.equal(other.backupName, 'Switch backup');
   const homeyCalls = calls.length;
   assert.deepEqual(await lab.batchDelete({ body: { id: opened.sessionId } }), { removed: true });
-  assert.deepEqual((await lab.batchList()).map(file => file.id), [other.id]);
+  assert.deepEqual((await lab.batchList()).map(({ id, backupName }) => ({ id, backupName })), [other]);
   await assert.rejects(lab.batchState({ query: { sessionId: opened.sessionId } }), /Backup not found/);
   assert.equal(calls.length, homeyCalls);
 });

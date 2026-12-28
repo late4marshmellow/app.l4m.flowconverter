@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { snapshotDevice } = require('../snapshot');
-const { list, save, load, remove, validate, seal, unseal } = require('../snapshot-store');
+const { list, save, load, loadEntry, remove, validate, seal, unseal } = require('../snapshot-store');
 
 function library() {
   const values = new Map([['_tok_enc', 'private']]);
@@ -35,16 +35,23 @@ test('keeps independent copies per save and lists newest captures first', async 
   const settings = library();
   const snapshot = await diagnostic();
   snapshot.createdAt = '2026-01-01T00:00:00.000Z';
-  const first = await save(settings, snapshot);
+  const first = await save(settings, snapshot, '  Before renovations  ');
   snapshot.device.zone = null;
   snapshot.createdAt = '2026-02-01T00:00:00.000Z';
-  const second = await save(settings, snapshot);
+  const second = await save(settings, snapshot, '   ');
+  await assert.rejects(save(settings, snapshot, 'x'.repeat(121)), /backup name/);
+  await assert.rejects(save(settings, snapshot, { invalid: true }), /backup name/);
   assert.notEqual(first.id, second.id);
+  assert.equal(first.backupName, 'Before renovations');
+  assert.equal(Object.hasOwn(second, 'backupName'), false);
   assert.deepEqual(list(settings), [
     { ...second, name: 'Lamp', createdAt: snapshot.createdAt },
     { ...first, name: 'Lamp', createdAt: '2026-01-01T00:00:00.000Z' },
   ]);
-  assert.ok(load(settings, first.id).device.zone);
+  const entry = loadEntry(settings, first.id);
+  assert.equal(entry.backupName, 'Before renovations');
+  assert.equal(entry.snapshot.device.name, 'Lamp');
+  assert.ok(entry.snapshot.device.zone);
   load(settings, second.id).device.name = 'Edited';
   assert.deepEqual(load(settings, second.id), snapshot);
   assert.deepEqual(await remove(settings, second.id), { removed: true });
@@ -79,10 +86,13 @@ test('accepts partial reads with warnings but rejects unsupported formats, bad t
   assert.deepEqual(validate(partial), partial);
   const optional = { ...snapshot, device: { ...device, iconOverride: '', virtualClass: '' } };
   assert.deepEqual(validate(optional), optional);
+  const power = { ...snapshot, device: { ...device, zigbeePower: 'mains' } };
+  assert.deepEqual(validate(power), power);
   for (const invalid of [
     null, {}, { ...snapshot, version: 3 }, { ...snapshot, format: 'other' }, { ...snapshot, token: 'hidden' },
     { ...snapshot, createdAt: 'today' }, { ...snapshot, device: { ...device, id: '' } },
     { ...snapshot, device: { ...device, zone: 'kitchen' } },
+    { ...snapshot, device: { ...device, zigbeePower: 'wired' } },
     { ...snapshot, device: { ...device, settings: { password: 'secret' } } },
     { ...snapshot, device: { ...device, settingsSchema: [{ id: 'delay', type: 'number', value: 1 }] } },
     { ...snapshot, device: { ...device, matchCandidates: [{ key: 'id', sha256: 'plain' }] } },

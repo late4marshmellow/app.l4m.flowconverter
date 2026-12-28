@@ -62,6 +62,49 @@ function optionsFor(session, source) {
   return { zone: source.zone ?? undefined, manufacturerName: info.manufacturerName, productId: info.productId };
 }
 
+function instructionText(instruction, language) {
+  let text = instruction;
+  if (instruction && typeof instruction === 'object' && !Array.isArray(instruction)) {
+    const locale = typeof language === 'string' ? language.toLowerCase() : 'en';
+    const translations = new Map(Object.entries(instruction).filter(([, value]) => typeof value === 'string' && value.trim()));
+    text = translations.get(locale) || translations.get(locale.split(/[-_]/)[0]) || translations.get('en') || translations.values().next().value;
+  }
+  if (typeof text !== 'string' || text.length > 8000) {
+    return '';
+  }
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", nbsp: ' ' };
+  return text.replace(/\r\n?/g, '\n')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<br\s*\/?\s*>|<\/(?:p|div)\s*>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/gi, (_, entity) => entities[entity.toLowerCase()])
+    .trim();
+}
+
+function imagePath(image, driver) {
+  const appId = /^homey:app:([a-z0-9][a-z0-9.-]*):/i.exec(driver || '')?.[1];
+  if (!appId || typeof image !== 'string' || image.length > 1024) {
+    return '';
+  }
+  const prefix = `/app/${appId}/`;
+  let path = image.replace(/^\//, '');
+  if (path.startsWith('app/')) {
+    if (!image.startsWith(prefix)) {
+      return '';
+    }
+    path = image.slice(prefix.length);
+  }
+  if (!path.split('/').every(segment => /^[a-z0-9][a-z0-9._-]*$/i.test(segment))
+    || !/\.(svg|png|jpe?g|gif|webp|avif)$/i.test(path)) {
+    return '';
+  }
+  return `${prefix}${path}`;
+}
+
+function waiting(job) {
+  return result('waiting', { sessionId: job.handle, ...(job.guide && { guide: job.guide }) });
+}
+
 async function close(drivers, id) {
   try {
     await drivers.deletePairSession({ ...request, id });
@@ -79,9 +122,10 @@ async function close(drivers, id) {
 }
 
 class ZigbeeRecovery {
-  constructor(openClient, timers) {
+  constructor(openClient, timers, getLanguage = () => 'en') {
     this.openClient = openClient;
     this.timers = timers;
+    this.getLanguage = getLanguage;
     this.job = null;
   }
 
@@ -90,7 +134,7 @@ class ZigbeeRecovery {
     if (job) {
       if (job.ready && !job.closing && source.id === job.source.id
         && savedFingerprint(source) === savedFingerprint(job.source) && driverId(source) === driverId(job.source)) {
-        return result('waiting', { sessionId: job.handle });
+        return waiting(job);
       }
       return result('busy');
     }
@@ -147,11 +191,19 @@ class ZigbeeRecovery {
       if (!data || job.stopping) {
         return this.finish(job, result(job.stopping ? 'cancelled' : 'unsupported'));
       }
+      const { learnmode } = session.zigbee;
+      if (learnmode) {
+        const instruction = instructionText(learnmode.instruction, this.getLanguage());
+        const image = imagePath(learnmode.image, driverId(source));
+        if (instruction || image) {
+          job.guide = { instruction, image };
+        }
+      }
       await job.api.drivers.emitPairingEvent({ ...request, id: job.id, event: 'options', data });
       job.ready = true;
       job.deadline = Date.now() + 90000;
       this.arm(job);
-      return result('waiting', { sessionId: job.handle });
+      return waiting(job);
     } catch (err) {
       return this.finish(job, result(err?.statusCode === 409 ? 'busy' : failure));
     }
@@ -222,7 +274,7 @@ class ZigbeeRecovery {
         return this.finish(job, result(found.status, found));
       }
       await job.api.drivers.emitPairingHeartbeat({ ...request, id: job.id });
-      return job.closing || result('waiting', { sessionId: job.handle });
+      return job.closing || waiting(job);
     } catch {
       return this.finish(job, result('lost'));
     }

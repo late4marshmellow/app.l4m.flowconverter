@@ -1,12 +1,12 @@
 {
-  "id": "app.l4m.flowconverterlab",
+  "id": "app.l4m.flowconverter",
   "name": {
-    "en": "Flow Converter Lab"
+    "en": "Flow Converter⁺"
   },
   "description": {
-    "en": "Fixes broken flow references after re-pairing or replacing Homey devices."
+    "en": "Back up devices and reconnect your Flows after re-pairing or replacing them."
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "sdk": 3,
   "platforms": [
     "local"
@@ -37,6 +37,16 @@
     "xlarge": "assets/images/xlarge.png"
   },
   "api": {
+    "apiKeyStatus": {
+      "method": "GET",
+      "path": "/api-key/",
+      "role": "owner"
+    },
+    "apiKeyUpdate": {
+      "method": "POST",
+      "path": "/api-key/",
+      "role": "owner"
+    },
     "batchCapture": {
       "method": "POST",
       "path": "/batch-capture/",
@@ -157,6 +167,11 @@
       "path": "/import-snapshot/",
       "role": "owner"
     },
+    "importBackup": {
+      "method": "POST",
+      "path": "/restore-import/",
+      "role": "owner"
+    },
     "exportSnapshot": {
       "method": "POST",
       "path": "/export-snapshot/",
@@ -180,11 +195,6 @@
     "backupDevice": {
       "method": "GET",
       "path": "/backup-device/",
-      "role": "owner"
-    },
-    "pairingProbe": {
-      "method": "POST",
-      "path": "/pairing-probe/",
       "role": "owner"
     },
     "getDevices": {
@@ -241,7 +251,8 @@
       "migrate",
       "tools",
       "utility",
-      "unknow",
+      "backup",
+      "restore",
       "card",
       "update",
       "device",

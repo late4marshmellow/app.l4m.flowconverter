@@ -22,9 +22,12 @@ test('interrupted chunk or metadata writes keep the previous backup intact', asy
     flow: { getFlows: async () => ({}), getAdvancedFlows: async () => ({}) },
   };
   const batch = await capture(api, devices.map(device => device.id));
-  const { id } = await library.save(settings, batch);
+  const { id, backupName } = await library.save(settings, batch, '  Downstairs lights  ');
+  assert.equal(backupName, 'Downstairs lights');
   const originalKeys = settings.getKeys();
   assert.ok(originalKeys.filter(key => /_\d+$/.test(key)).length > 1);
+  await assert.rejects(library.save(settings, batch, 'x'.repeat(121)), /backup name/);
+  assert.deepEqual(settings.getKeys(), originalKeys);
   const originalSet = settings.set;
   settings.set = (key, value) => originalSet(key, /_1$/.test(key) ? value.slice(0, -1) : value);
   await assert.rejects(library.save(settings, batch), /complete backup/);
@@ -37,11 +40,11 @@ test('interrupted chunk or metadata writes keep the previous backup intact', asy
   };
   await assert.rejects(library.save(settings, batch), /complete backup/);
   assert.deepEqual(settings.getKeys(), originalKeys);
-  assert.deepEqual(library.load(settings, id), batch);
+  assert.deepEqual(library.loadEntry(settings, id), { batch, backupName: 'Downstairs lights' });
   const brokenId = randomUUID();
   values.set(`flowconverter_batch_${brokenId}`, { parts: 10 });
   assert.deepEqual(library.list(settings), [
-    { id, count: devices.length, createdAt: batch.createdAt },
+    { id, count: devices.length, createdAt: batch.createdAt, backupName: 'Downstairs lights' },
     { id: brokenId, count: null, createdAt: '', unreadable: true },
   ]);
 });

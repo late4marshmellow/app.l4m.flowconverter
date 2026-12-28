@@ -65,6 +65,12 @@ test('inspects the saved driver, rechecks unique identity, creates once and veri
   const preview = await inspect(api, source);
   assert.equal(preview.status, 'ready');
   assert.equal(preview.canCreate, true);
+  assert.deepEqual(preview.inspection, {
+    reason: 'Discovery verified one device with the saved identity.',
+    identityFields: ['id', 'serial'],
+    steps: templates.map(step => ({ id: step, template: step })),
+    discovery: { count: 2, matches: 1 },
+  });
   assert.doesNotMatch(JSON.stringify(preview), /private/);
   assert.deepEqual(added, []);
   assert.deepEqual(sessions, [{ type: 'pair', driverId, zoneId: 'garden' }]);
@@ -81,9 +87,13 @@ test('inspects the saved driver, rechecks unique identity, creates once and veri
 test('does not select by partial ID, name or list position and refuses ambiguity', async () => {
   const { api, list } = fixture();
   list[1] = { name: source.name, data: { id: data.id, serial: 'other' } };
-  assert.equal((await inspect(api, source)).status, 'missing');
+  const missing = await inspect(api, source);
+  assert.equal(missing.status, 'missing');
+  assert.deepEqual(missing.inspection.discovery, { count: 2, matches: 0 });
   list.push(candidate, candidate);
-  assert.equal((await inspect(api, source)).status, 'ambiguous');
+  const ambiguous = await inspect(api, source);
+  assert.equal(ambiguous.status, 'ambiguous');
+  assert.deepEqual(ambiguous.inspection.discovery, { count: 4, matches: 2 });
 });
 
 test('native software creation uses a fresh candidate and refuses duplicate tiles', async () => {
@@ -105,6 +115,10 @@ test('native software creation uses a fresh candidate and refuses duplicate tile
       submitted.push(device);
       devices.push({ ...device, driverId: nativeId, class: kind, id: 'new-native' });
     };
+    const duplicateIdentity = { ...saved, matchCandidates: [source.matchCandidates[0], source.matchCandidates[0]] };
+    const blocked = await inspect(api, duplicateIdentity);
+    assert.equal(blocked.canCreate, false);
+    assert.equal(offers, 0);
     const inspected = await inspect(api, saved);
     assert.equal(inspected.status, 'ready');
     assert.equal(await create(api, saved, inspected.fingerprint), 'new-native');
@@ -150,8 +164,70 @@ test('custom views with standard-looking IDs do not trigger discovery or login',
   }
 });
 
-test('never opens a session for Zigbee, insufficient identity or missing driver', async () => {
+test('keeps inspections with no saved identity to view metadata on confirmed app-layer drivers', async () => {
+  for (const catalog of [
+    { connectivity: ['cloud'] },
+    { connectivity: [], userPath: '/app/Test.Example/drivers/weather/' },
+  ]) {
+    const { api, events, sessions, closed, added } = fixture();
+    api.drivers.getDrivers = async () => [{ ...driver, ...catalog }];
+    const sourceWithoutIdentity = { ...source, matchCandidates: [] };
+    const inspected = await inspect(api, sourceWithoutIdentity);
+    assert.equal(inspected.status, 'native');
+    assert.equal(inspected.canCreate, false);
+    assert.deepEqual(inspected.inspection, {
+      reason: 'The driver offers standard pairing steps. This backup lacks a usable device identity for matching.',
+      identityFields: [],
+      steps: templates.map(step => ({ id: step, template: step })),
+    });
+    assert.deepEqual(sessions, [{ type: 'pair', driverId, zoneId: 'garden' }]);
+    assert.deepEqual(closed, ['private-session']);
+    await assert.rejects(create(api, sourceWithoutIdentity, 'fingerprint'), /original app/);
+    assert.equal(sessions.length, 1);
+    assert.deepEqual(events, []);
+    assert.deepEqual(added, []);
+  }
+});
+
+test('reports custom view names without returning raw session metadata', async () => {
+  const { api, events, closed } = fixture([
+    { id: 'advanced_setup', options: { account: 'private-account', password: 'private-password' } },
+    { id: 'https://private.example', template: 'custom_wizard', navigation: { next: 'private-step' } },
+    { id: 'x'.repeat(120) },
+  ]);
+  const inspected = await inspect(api, source);
+  assert.equal(inspected.status, 'native');
+  assert.deepEqual(inspected.inspection.steps, [{ id: 'advanced_setup' }, { template: 'custom_wizard' }]);
+  assert.match(inspected.inspection.reason, /custom/);
+  assert.doesNotMatch(JSON.stringify(inspected), /private/);
+  assert.deepEqual(events, []);
+  assert.deepEqual(closed, ['private-session']);
+});
+
+test('checks the session driver before inspecting its views', async () => {
+  const { api, events, closed } = fixture();
+  api.drivers.createPairSession = async () => ({
+    id: 'private-session',
+    type: 'pair',
+    driverId: 'homey:app:test.other:weather',
+    views: [{ id: 'foreign-step', template: 'list_devices' }],
+  });
+  const inspected = await inspect(api, source);
+  assert.equal(inspected.canCreate, false);
+  assert.match(inspected.inspection.reason, /different driver/);
+  assert.doesNotMatch(JSON.stringify(inspected), /private|foreign/);
+  assert.deepEqual(events, []);
+  assert.deepEqual(closed, ['private-session']);
+});
+
+test('keeps radio, missing driver and unconfirmed app-layer pairing out of generic inspection', async () => {
   const { api, sessions } = fixture();
+  assert.equal((await inspect(api, { ...source, matchCandidates: [] })).status, 'native');
+  for (const connectivity of [['zigbee'], ['zwave'], ['matter'], ['ble']]) {
+    api.drivers.getDrivers = async () => [{ ...driver, connectivity, userPath: '/app/test.example/drivers/weather/' }];
+    assert.equal((await inspect(api, { ...source, matchCandidates: [] })).status, 'native');
+  }
+  api.drivers.getDrivers = async () => [{ ...driver, userPath: '/pair/vdevice/unknown/' }];
   assert.equal((await inspect(api, { ...source, matchCandidates: [] })).status, 'native');
   api.drivers.getDrivers = async () => [{ ...driver, connectivity: ['zigbee'] }];
   assert.equal((await inspect(api, source)).status, 'native');
@@ -186,6 +262,9 @@ test('uses login only after explicit confirmation for the documented credential 
   const { api, events, added } = fixture(login);
   const preview = await inspect(api, source);
   assert.equal(preview.status, 'credentials');
+  assert.match(preview.inspection.reason, /requires sign-in/);
+  assert.deepEqual(preview.inspection.steps, login.map(step => ({ id: step, template: step })));
+  assert.equal(preview.inspection.discovery, undefined);
   assert.deepEqual(events, []);
   await assert.rejects(create(api, source, 'stale', credentials), /preview has changed/);
   assert.deepEqual(events, []);
@@ -194,6 +273,77 @@ test('uses login only after explicit confirmation for the documented credential 
   assert.equal(await create(api, source, preview.fingerprint, credentials), 'new');
   assert.deepEqual(events, ['login', 'login', 'list_devices']);
   assert.doesNotMatch(JSON.stringify(added), /private-password/);
+});
+
+test('uses a standard credential sequence after introductory views and verifies creation', async () => {
+  const views = [
+    { id: 'info' },
+    { id: 'start' },
+    { id: 'login_credentials', template: 'login_credentials', navigation: { next: 'choose_device' } },
+    { id: 'choose_device', template: 'list_devices', navigation: { next: 'add_devices' } },
+    { id: 'add_devices', template: 'add_devices' },
+  ];
+  const { api, closed, devices, events, added } = fixture(views);
+  const preview = await inspect(api, source);
+  assert.equal(preview.status, 'credentials');
+  assert.equal(preview.canCreate, true);
+  assert.match(preview.fingerprint, /^[a-f0-9]{64}$/);
+  assert.deepEqual(preview.inspection.steps, views.map(({ id, template }) => template ? { id, template } : { id }));
+  assert.deepEqual(events, []);
+  assert.deepEqual(added, []);
+  assert.deepEqual(closed, ['private-session']);
+
+  assert.equal(await create(api, source, preview.fingerprint, credentials), 'new');
+  assert.deepEqual(events, ['login', 'list_devices']);
+  assert.deepEqual(added, [{ name: source.name, zone: source.zone, data }]);
+  assert.deepEqual(closed, ['private-session', 'private-session']);
+  assert.equal(devices.length, 1);
+  assert.equal(devices[0].driverId, driverId);
+});
+
+test('hands off credential sequences with unsupported or bypassed steps', async () => {
+  for (const views of [
+    [{ id: 'info' }, 'login_oauth2', ...login],
+    [{ id: 'info' }, 'pincode', ...login],
+    [{ id: 'info' }, 'login_credentials', { id: 'custom_setup' }, ...templates],
+    [{ id: 'login_credentials' }, ...login],
+    [{ id: 'info' }, { id: 'start' }, ...login.map(id => ({ id }))],
+    [
+      { id: 'info' },
+      { id: 'login_credentials', template: 'login_credentials', navigation: { next: 'info' } },
+      ...templates,
+    ],
+    [
+      { id: 'info' },
+      'login_credentials',
+      { id: 'list_devices', template: 'list_devices', navigation: { next: 'info' } },
+      'add_devices',
+    ],
+  ]) {
+    const { api, closed, events, added } = fixture(views);
+    const preview = await inspect(api, source);
+    assert.equal(preview.status, 'native');
+    assert.equal(preview.canCreate, false);
+    assert.equal(preview.fingerprint, undefined);
+    assert.deepEqual(events, []);
+    assert.deepEqual(added, []);
+    assert.deepEqual(closed, ['private-session']);
+  }
+});
+
+test('requires a fresh confirmation if the standard credential sequence changes', async () => {
+  const views = [{ id: 'info' }, { id: 'start' }, ...login];
+  const { api, events, added, closed } = fixture(views);
+  const original = await inspect(api, source);
+  assert.equal(original.status, 'credentials');
+  views[1] = { id: 'account_info' };
+  const changed = await inspect(api, source);
+  assert.equal(changed.status, 'credentials');
+  assert.notEqual(changed.fingerprint, original.fingerprint);
+  await assert.rejects(create(api, source, original.fingerprint, credentials), /preview has changed/);
+  assert.deepEqual(events, []);
+  assert.deepEqual(added, []);
+  assert.deepEqual(closed, ['private-session', 'private-session', 'private-session']);
 });
 
 test('hands off unknown templates and credentials echoed by a driver', async () => {

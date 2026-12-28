@@ -95,6 +95,44 @@ test('batch refuses conflicting target mappings and a group with missing members
   await assert.rejects(recovery.preview(api, settings(), { ...first, sourceId: sources[1].id }), /already assigned/);
 });
 
+test('reports Zigbee router and battery evidence without guessing power from device class', async () => {
+  const { sources, devices, settings, api } = fixture();
+  const [battery, router] = sources;
+  battery.settings = { zb_ieee_address: '0011223344556677', zb_device_type: 'enddevice' };
+  battery.capabilities.push('measure_battery.internal');
+  router.settings = { zb_ieee_address: '0011223344556688', zb_device_type: 'router', zb_receive_when_idle: '✓' };
+  router.settingsObj = true;
+  api.devices.getDeviceSettingsObj = async () => [
+    { id: 'zb_device_type', type: 'text' },
+    { id: 'zb_receive_when_idle', type: 'text' },
+  ];
+  const unknown = {
+    ...battery, id: randomUUID(), class: 'socket', capabilities: ['onoff', 'measure_power'],
+    settings: { zb_ieee_address: '0011223344556699', zb_device_type: 'enddevice', zb_receive_when_idle: '✓' },
+  };
+  const declared = {
+    ...unknown, id: randomUUID(), energy: { batteries: ['AAA'] }, settings: { zb_ieee_address: '00112233445566aa' },
+  };
+  devices.set(unknown.id, unknown);
+  devices.set(declared.id, declared);
+  const batch = await backup.capture(api, [battery.id, router.id, unknown.id, declared.id]);
+  assert.deepEqual(batch.devices.map(({ snapshot }) => snapshot.device.zigbeePower), ['battery', 'mains', undefined, 'battery']);
+  assert.deepEqual(batch.devices[1].snapshot.device.settings, {});
+  const { id: sessionId } = await library.save(settings(), batch);
+  devices.clear();
+  const next = await recovery.read(api, settings(), sessionId);
+  assert.deepEqual(next.rows.map(row => [row.id, row.power]), [
+    [battery.id, 'battery'], [router.id, 'mains'], [unknown.id, 'unknown'], [declared.id, 'battery'],
+  ]);
+  for (const { snapshot } of batch.devices) {
+    delete snapshot.device.zigbeePower;
+  }
+  batch.devices[1].snapshot.device.settings.zb_device_type = 'router';
+  const { id: legacyId } = await library.save(settings(), batch);
+  const legacy = await recovery.read(api, settings(), legacyId);
+  assert.deepEqual(legacy.rows.map(row => row.power), ['battery', 'mains', 'unknown', 'unknown']);
+});
+
 test('verified Zigbee replacement can restore settings after losing an optional capability', async () => {
   const { sources, targets, devices, settings, api } = fixture();
   const [source] = sources;
