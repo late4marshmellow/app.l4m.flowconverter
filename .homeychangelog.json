@@ -13,5 +13,8 @@
   },
   "1.3.0": {
     "en": "Renamed to Flow Converter⁺. Added named single and multiple device backups, transfer codes, guided Zigbee recovery, and Flow repair previews. The API key panel flags missing or unnecessary permissions. Z-Wave inclusion and security prompts are untested. Feedback is welcome."
+  },
+  "2.0.0": {
+    "en": "Added bulk device backup and restore, with the ability to reconnect restored devices to their existing Flows and Advanced Flows."
   }
 }
