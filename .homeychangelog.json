@@ -16,5 +16,11 @@
   },
   "2.0.0": {
     "en": "Added bulk device backup and restore, with the ability to reconnect restored devices to their existing Flows and Advanced Flows."
+  },
+  "2.0.1": {
+    "en": "Improved the Converter with clearer explanations for each setting and a button that now shows “Preview changes” or “Apply changes”. Added guidance to prevent incompatible settings while keeping your selections intact. Fixed a bug where failed Flow updates could be reported as successful."
+  },
+  "2.0.2": {
+    "en": "Improved the safety of device replacements and restores. The app now checks that replacement devices exist, protects working Flows from accidental changes, and explains when a Flow cannot be safely restored."
   }
 }
