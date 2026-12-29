@@ -5,15 +5,18 @@
 function redactSecrets(value) {
   const text = String(value || '');
   return text
-    .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s,;]+/ig, '$1[REDACTED]')
+    .replace(/(authorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+)[^\s,"';]+/ig, '$1[REDACTED]')
     .replace(/(bearer\s+)[A-Za-z0-9._~+\/-]+=*/g, '$1[REDACTED]')
-    .replace(/(personal_api_token\s*[:=]\s*)[^\s,;]+/ig, '$1[REDACTED]')
-    .replace(/([?&](?:token|api[_-]?key|authorization)=)[^&\s]+/ig, '$1[REDACTED]');
+    .replace(/((?<![?&])\b(?:personal_api_token|(?:x[-_])?api[-_ ]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/ig, '$1[REDACTED]')
+    .replace(/([?&](?:token|personal_api_token|api[_-]?key|authorization)=)[^&\s]+/ig, '$1[REDACTED]');
 }
 
 function safeErrorMessage(err) {
-  const raw = err && err.message ? err.message : String(err || 'Unknown error');
-  return redactSecrets(raw);
+  const raw = typeof err === 'string' ? err : err?.message;
+  if (typeof raw !== 'string') {
+    return 'Unknown error';
+  }
+  return redactSecrets(raw).replace(/\s+/g, ' ').trim() || 'Unknown error';
 }
 
 function deepReplace(obj, oldId, newId) {
@@ -743,14 +746,17 @@ async function runFlowConverter({
 
   const updatedFlows = [];
   const updatedAdvancedFlows = [];
+  const failedUpdates = [];
   const ambiguousFlows = [];
   const skippedAmbiguousFlows = [];
   const skippedUnresolvedFlows = [];
   let totalVariableTokenReplacements = 0;
   const debugTokenMatches = [];
 
-  // Normal flows
   const flows = Object.values(await flowApi.getFlows() || {});
+  const advancedFlows = Object.values(await flowApi.getAdvancedFlows() || {});
+
+  // Normal flows
   console.log('[flowconverter] flows count:', flows.length);
 
   for (const f of flows) {
@@ -861,29 +867,33 @@ async function runFlowConverter({
       continue;
     }
 
-    if (flowChanged) {
-      totalVariableTokenReplacements += flowVariableTokenReplacements;
-      updatedFlows.push({
-        id: f.id,
-        name: f.name || f.id,
-        replacements: flowReplacements,
-        variableTokenReplacements: flowVariableTokenReplacements,
-      });
-      if (!softRun) {
-        try {
-          // Send only the mutable sections — avoids sending read-only metadata fields.
-          const partial = { id: updatedFlow.id, trigger: updatedFlow.trigger, conditions: updatedFlow.conditions, actions: updatedFlow.actions };
-          await flowApi.updateFlow({ id: f.id, flow: partial });
-          console.log('[flowconverter] updated flow', f.id);
-        } catch (e) {
-          console.error('[flowconverter] FAILED to update flow', f.id, safeErrorMessage(e));
-        }
-      }
+    if (!flowChanged) {
+      continue;
     }
+
+    if (!softRun) {
+      try {
+        // Send only the mutable sections — avoids sending read-only metadata fields.
+        const partial = { id: updatedFlow.id, trigger: updatedFlow.trigger, conditions: updatedFlow.conditions, actions: updatedFlow.actions };
+        await flowApi.updateFlow({ id: f.id, flow: partial });
+      } catch (e) {
+        const error = safeErrorMessage(e);
+        failedUpdates.push({ id: f.id, name: f.name || f.id, type: 'flow', error });
+        console.error('[flowconverter] FAILED to update flow', f.id, error);
+        continue;
+      }
+      console.log('[flowconverter] updated flow', f.id);
+    }
+    totalVariableTokenReplacements += flowVariableTokenReplacements;
+    updatedFlows.push({
+      id: f.id,
+      name: f.name || f.id,
+      replacements: flowReplacements,
+      variableTokenReplacements: flowVariableTokenReplacements,
+    });
   }
 
   // Advanced flows
-  const advancedFlows = Object.values(await flowApi.getAdvancedFlows() || {});
   console.log('[flowconverter] advanced flows count:', advancedFlows.length);
 
   for (const af of advancedFlows) {
@@ -994,23 +1004,28 @@ async function runFlowConverter({
       continue;
     }
 
-    if (afChanged) {
-      totalVariableTokenReplacements += advVariableTokenReplacements;
-      updatedAdvancedFlows.push({
-        id: af.id,
-        name: af.name || af.id,
-        replacements: advReplacements,
-        variableTokenReplacements: advVariableTokenReplacements,
-      });
-      if (!softRun) {
-        try {
-          await flowApi.updateAdvancedFlow({ id: af.id, advancedflow: updated });
-          console.log('[flowconverter] updated advanced flow', af.id);
-        } catch (e) {
-          console.error('[flowconverter] FAILED to update advanced flow', af.id, safeErrorMessage(e));
-        }
-      }
+    if (!afChanged) {
+      continue;
     }
+
+    if (!softRun) {
+      try {
+        await flowApi.updateAdvancedFlow({ id: af.id, advancedflow: updated });
+      } catch (e) {
+        const error = safeErrorMessage(e);
+        failedUpdates.push({ id: af.id, name: af.name || af.id, type: 'advanced', error });
+        console.error('[flowconverter] FAILED to update advanced flow', af.id, error);
+        continue;
+      }
+      console.log('[flowconverter] updated advanced flow', af.id);
+    }
+    totalVariableTokenReplacements += advVariableTokenReplacements;
+    updatedAdvancedFlows.push({
+      id: af.id,
+      name: af.name || af.id,
+      replacements: advReplacements,
+      variableTokenReplacements: advVariableTokenReplacements,
+    });
   }
 
   console.log('[flowconverter] finished, totalUpdated:', updatedFlows.length + updatedAdvancedFlows.length);
@@ -1038,6 +1053,7 @@ async function runFlowConverter({
     skippedUnresolvedFlows,
     updatedFlows,
     updatedAdvancedFlows,
+    failedUpdates,
     totalUpdated: updatedFlows.length + updatedAdvancedFlows.length,
   };
 }

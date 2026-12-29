@@ -1631,45 +1631,52 @@
         softRun: !!soft,
       }, function(err, res) {
         if (err) {
-          const safeErr = sanitizeErrorText(err && err.message ? err.message : JSON.stringify(err));
-          appendLog('Run error: ' + safeErr);
-          setRunFeedback('error', 'Conversion failed: ' + (safeErr || 'unknown error'));
+          const safeErr = sanitizeErrorText(err.message || err);
+          const feedback = (soft ? 'Preview failed: ' : 'Conversion outcome could not be confirmed: ') + (safeErr || 'unknown error');
+          appendLog(feedback);
+          setRunFeedback('error', feedback);
           return;
         }
-        if (typeof res === 'string') {
-          appendLog('Result: ' + res);
-          setRunFeedback('info', res);
+        if (!res || res.softRun !== !!soft || !Array.isArray(res.updatedFlows)
+          || !Array.isArray(res.updatedAdvancedFlows) || !Array.isArray(res.failedUpdates)
+          || !Array.isArray(res.skippedAmbiguousFlows) || !Array.isArray(res.skippedUnresolvedFlows)
+          || res.totalUpdated !== res.updatedFlows.length + res.updatedAdvancedFlows.length) {
+          const feedback = (soft ? 'Preview' : 'Conversion') + ' outcome could not be confirmed because the response was incomplete.';
+          appendLog(feedback);
+          setRunFeedback('error', feedback);
           return;
         }
-        const updatedCount = typeof res.totalUpdated === 'number' ? res.totalUpdated : 0;
-        const skippedCount = Array.isArray(res.skippedAmbiguousFlows) ? res.skippedAmbiguousFlows.length : 0;
-        const unresolvedCount = Array.isArray(res.skippedUnresolvedFlows) ? res.skippedUnresolvedFlows.length : 0;
-        if (res.softRun) {
-          if (unresolvedCount > 0) {
-            setRunFeedback('warn', 'Preview complete: ' + unresolvedCount + ' flow(s) were skipped because capability mappings could not resolve every old-device capability.');
-          } else if (updatedCount > 0) {
-            setRunFeedback('success', 'Preview complete: ' + updatedCount + ' flow(s) would be updated. No changes were applied.');
-          } else if (skippedCount > 0) {
-            setRunFeedback('warn', 'Preview complete: no changes would be applied because ' + skippedCount + ' flow(s) were skipped by the mixed-ID safety guard.');
-          } else {
-            setRunFeedback('info', 'Preview complete: no matching references found to update.');
-          }
+        const updatedCount = res.totalUpdated;
+        const failedCount = res.failedUpdates.length;
+        const skippedCount = res.skippedAmbiguousFlows.length + res.skippedUnresolvedFlows.length;
+        let tone = 'info';
+        let feedback;
+        if (failedCount) {
+          tone = updatedCount ? 'warn' : 'error';
+          feedback = updatedCount
+            ? `Conversion partially applied: ${updatedCount} flow(s) updated, ${failedCount} flow write(s) failed.`
+            : `Conversion failed: all ${failedCount} attempted flow write(s) failed. No updates were confirmed.`;
+        } else if (skippedCount) {
+          tone = 'warn';
+          feedback = res.softRun
+            ? `Preview complete with safety skips: ${updatedCount} flow(s) would be updated.`
+            : `Conversion complete with safety skips: ${updatedCount} flow(s) updated.`;
+        } else if (updatedCount) {
+          tone = res.softRun ? 'info' : 'success';
+          feedback = res.softRun
+            ? `Preview complete: ${updatedCount} flow(s) would be updated.`
+            : `Conversion applied: ${updatedCount} flow(s) updated successfully.`;
         } else {
-          if (unresolvedCount > 0) {
-            setRunFeedback('warn', 'Conversion applied with skips: ' + unresolvedCount + ' flow(s) were left unchanged because capability mappings could not resolve every old-device capability.');
-          } else if (updatedCount > 0) {
-            setRunFeedback('success', 'Conversion applied: ' + updatedCount + ' flow(s) updated successfully.');
-          } else if (skippedCount > 0) {
-            setRunFeedback('warn', 'No changes applied: ' + skippedCount + ' flow(s) were skipped by the mixed-ID safety guard.');
-          } else {
-            setRunFeedback('info', 'No changes applied: no matching references were found.');
-          }
+          feedback = res.softRun
+            ? 'Preview complete: no matching references found to update.'
+            : 'No changes applied: no matching references were found.';
         }
-        appendLog(res.message || 'Finished');
-        if (res.softRun) appendLog('Note: this was a preview (soft run) — no changes applied.');
-        if (typeof res.totalUpdated === 'number') appendLog('Total flows affected: ' + res.totalUpdated);
+        if (skippedCount) feedback += ` ${skippedCount} flow(s) skipped by safety checks.`;
+        if (res.softRun) feedback += ' No changes were applied.';
+        setRunFeedback(tone, feedback);
+        appendLog(feedback);
         if (typeof res.totalVariableTokenReplacements === 'number') {
-          appendLog('Total variable tokens converted: ' + res.totalVariableTokenReplacements);
+          appendLog((res.softRun ? 'Total variable tokens that would be converted: ' : 'Total variable tokens converted: ') + res.totalVariableTokenReplacements);
         }
         if (Array.isArray(res.debugTokenMatches) && res.debugTokenMatches.length) {
           appendLog('Debug token matches found:');
@@ -1718,22 +1725,26 @@
           appendLog('Flows containing both old and new IDs:');
           res.ambiguousFlows.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + ')'));
         }
-        if (Array.isArray(res.skippedUnresolvedFlows) && res.skippedUnresolvedFlows.length) {
+        if (res.skippedUnresolvedFlows.length) {
           appendLog('Skipped flows because capability mappings could not resolve every old-device capability:');
           res.skippedUnresolvedFlows.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + ') unresolved=' + (Array.isArray(f.capabilities) ? f.capabilities.join(', ') : 'unknown')));
           appendLog('Next step: add mappings for the listed capabilities, or use mapped-capabilities-only when leaving other old-device references is intentional.');
         }
-        if (Array.isArray(res.skippedAmbiguousFlows) && res.skippedAmbiguousFlows.length) {
+        if (res.skippedAmbiguousFlows.length) {
           appendLog('Skipped flows because both old and new IDs were already present:');
           res.skippedAmbiguousFlows.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + ')'));
           appendLog('Next step: review those flows manually, then enable "Allow conversion when both old and new IDs are in the same flow" only if intentional.');
         }
-        if (Array.isArray(res.updatedFlows) && res.updatedFlows.length) {
-          appendLog('Updated flows:');
+        if (failedCount) {
+          appendLog('Failed flow updates:');
+          res.failedUpdates.forEach(f => appendLog('- [' + f.type + '] ' + (f.name || f.id) + ' (' + f.id + '): ' + sanitizeErrorText(f.error || 'Unknown error')));
+        }
+        if (res.updatedFlows.length) {
+          appendLog(res.softRun ? 'Flows that would be updated:' : 'Updated flows:');
           res.updatedFlows.forEach(f => appendLog('- ' + (f.name || f.title || f.id) + ' (' + f.id + ')' + (typeof f.variableTokenReplacements === 'number' ? ' variableTokens=' + f.variableTokenReplacements : '')));
         }
-        if (Array.isArray(res.updatedAdvancedFlows) && res.updatedAdvancedFlows.length) {
-          appendLog('Updated advanced flows:');
+        if (res.updatedAdvancedFlows.length) {
+          appendLog(res.softRun ? 'Advanced flows that would be updated:' : 'Updated advanced flows:');
           res.updatedAdvancedFlows.forEach(f => appendLog('- ' + (f.name || f.title || f.id) + ' (' + f.id + ')' + (typeof f.variableTokenReplacements === 'number' ? ' variableTokens=' + f.variableTokenReplacements : '')));
         }
       });
