@@ -34,6 +34,7 @@ test('Lab pairs with the saved driver and confirms hardware before restoring set
     'GET drivers/driver': () => ({ [driver.id]: driver }),
     'GET devices/device/': () => Object.fromEntries(inventory.map(d => [d.id, d])),
     [`GET devices/device/${target.id}`]: () => target,
+    'GET flow/flowcardtrigger': () => [{ id: `homey:device:${target.id}:changed` }],
     'GET flow/flow': () => ({}),
     'GET flow/advancedflow': () => ({ [flow.id]: flow }),
     [`GET flow/advancedflow/${flow.id}`]: () => flow,
@@ -98,6 +99,14 @@ test('Lab pairs with the saved driver and confirms hardware before restoring set
   inventory = [target];
   const found = await lab.zigbeeStatus({ body: { sessionId: started.sessionId } });
   assert.equal(found.targetId, target.id);
+  flow.cards.start.args = { token: `homey:device:${source.id}|measure_temperature` };
+  const blocked = await lab.previewRestore({ body });
+  assert.equal(blocked.flowPlan.advancedFlows, 0);
+  assert.equal(blocked.flowPlan.missingOrNoLongerReferencing, 0);
+  assert.match(blocked.flowPlan.deferredReasons[flow.id], /Temp.*measure_temperature/);
+  target.capabilities = ['measure_temperature'];
+  await assert.rejects(lab.applyRestore({ body: { ...body, before: blocked.before, previewId: blocked.previewId } }), /Preview/);
+  assert.deepEqual(writes, []);
   const plan = await lab.previewRestore({ body });
   assert.equal(plan.flowPlan.advancedFlows, 1);
   const confirmed = { ...body, before: plan.before, previewId: plan.previewId };

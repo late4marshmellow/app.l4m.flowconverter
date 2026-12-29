@@ -2,6 +2,9 @@
 
 // Replaces device references in flows and advanced flows.
 
+const { readCardIds } = require('./flow-card-inventory');
+const deviceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function redactSecrets(value) {
   const text = String(value || '');
   return text
@@ -198,64 +201,25 @@ function collectDeviceTokens(obj, options = {}) {
   return matches;
 }
 
-function buildCardIdentitySet(items) {
-  const set = new Set();
-  for (const item of items || []) {
-    if (!item || typeof item !== 'object') {
-      continue;
-    }
-    if (item.id) {
-      set.add(String(item.id));
-    }
-    if (item.uri && item.id) {
-      set.add(`${item.uri}:${item.id}`);
-    }
-  }
-  return set;
-}
-
 async function getAvailabilityMap(flowApi) {
-  try {
-    const [triggersRaw, conditionsRaw, actionsRaw] = await Promise.all([
-      flowApi.getFlowCardTriggers().catch(() => ({})),
-      flowApi.getFlowCardConditions().catch(() => ({})),
-      flowApi.getFlowCardActions().catch(() => ({})),
-    ]);
-
-    const triggers = Object.values(triggersRaw || {});
-    const conditions = Object.values(conditionsRaw || {});
-    const actions = Object.values(actionsRaw || {});
-
-    return {
-      supported: true,
-      trigger: buildCardIdentitySet(triggers),
-      condition: buildCardIdentitySet(conditions),
-      action: buildCardIdentitySet(actions),
-    };
-  } catch (err) {
-    console.warn('[flowconverter] failed to build availability map:', err && err.message ? err.message : err);
-    return {
-      supported: false,
-      trigger: new Set(),
-      condition: new Set(),
-      action: new Set(),
-    };
-  }
+  const [trigger, condition, action] = await Promise.all([
+    readCardIds(flowApi, 'trigger'),
+    readCardIds(flowApi, 'condition'),
+    readCardIds(flowApi, 'action'),
+  ]);
+  return { trigger, condition, action };
 }
 
 function isUnavailableCard(card, cardType, availabilityMap) {
-  if (!availabilityMap || !availabilityMap.supported) {
-    return false;
-  }
   if (!card || typeof card !== 'object') {
     return false;
   }
 
   const type = cardType === 'condition' ? 'condition' : cardType === 'action' ? 'action' : 'trigger';
-  const known = availabilityMap[type] || new Set();
+  const known = availabilityMap[type];
 
   const id = card.id ? String(card.id) : '';
-  const uri = card.uri ? String(card.uri) : '';
+  const uri = card.uri || card.ownerUri || '';
   const composite = uri && id ? `${uri}:${id}` : '';
 
   if (!id && !composite) {
@@ -634,8 +598,16 @@ async function runFlowConverter({
   const flowApi = Homey.flow;
   const devicesApi = Homey.devices;
 
-  const devicesRaw = await devicesApi.getDevices();
-  const allDevices = Object.values(devicesRaw || {});
+  let allDevices;
+  try {
+    const devicesRaw = await devicesApi.getDevices({ $cache: false });
+    allDevices = Object.values(devicesRaw);
+    if (typeof devicesRaw !== 'object' || allDevices.some(device => typeof device?.id !== 'string' || !device.id)) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('Could not read the device inventory. Check Homey and Devices permissions, then try again.');
+  }
   console.log('[flowconverter] devices loaded:', allDevices.length);
 
   const oldIds = Array.isArray(providedOldIds) && providedOldIds.length ? providedOldIds.slice() : [];
@@ -691,6 +663,18 @@ async function runFlowConverter({
     throw new Error('No new device id provided');
   }
 
+  const deviceById = new Map(allDevices.map(device => [device.id.toLowerCase(), device]));
+  for (const [index, id] of newIds.entries()) {
+    if (typeof id !== 'string' || !deviceIdPattern.test(id)) {
+      throw new Error(`Invalid target device ID at position ${index + 1}. Select a device or enter its UUID.`);
+    }
+    const target = deviceById.get(id.toLowerCase());
+    if (!target) {
+      throw new Error(`Target device ${id} was not found on Homey. Refresh the device list and select an existing device.`);
+    }
+    newIds[index] = target.id;
+  }
+
   for (let i = 0; i < oldIds.length; i++) {
     const oldIdNorm = String(oldIds[i] || '').trim().toLowerCase();
     const newIdNorm = String((newIds[i] || newIds[0] || '')).trim().toLowerCase();
@@ -714,14 +698,13 @@ async function runFlowConverter({
     classMismatchAllowed,
   });
 
-  const deviceById = new Map(allDevices.map(d => [String(d.id).toLowerCase(), d]));
   const classMismatchPairs = [];
   for (let i = 0; i < oldIds.length; i++) {
     const oldId = oldIds[i];
     const newId = newIds[i] || newIds[0];
     const oldDevice = deviceById.get(String(oldId).toLowerCase());
     const newDevice = deviceById.get(String(newId).toLowerCase());
-    if (!oldDevice || !newDevice) {
+    if (!oldDevice) {
       continue;
     }
     const oldClass = oldDevice.class ? String(oldDevice.class) : '';
@@ -739,10 +722,7 @@ async function runFlowConverter({
     ? buildDeviceCapabilityMap(allDevices)
     : new Map();
 
-  const availabilityMap = unavailableOnly ? await getAvailabilityMap(flowApi) : { supported: false };
-  if (unavailableOnly && !availabilityMap.supported) {
-    throw new Error('Unavailable-card mode is not supported on this Homey API version');
-  }
+  const availabilityMap = unavailableOnly ? await getAvailabilityMap(flowApi) : null;
 
   const updatedFlows = [];
   const updatedAdvancedFlows = [];

@@ -352,15 +352,17 @@ module.exports = {
       const items = await flowRepair.plan(client, snapshot, targetId, enabled);
       if (enabled) {
         plan.before.flowDigest = signature(items);
-        const advancedFlows = items.filter(item => item.advanced).length;
+        const ready = items.filter(item => !item.deferredReason);
+        const advancedFlows = ready.filter(item => item.advanced).length;
         const captured = (snapshot.flows?.length || 0) + (snapshot.advancedFlows?.length || 0);
         plan.flowPlan = {
-          flows: items.length - advancedFlows,
+          flows: ready.length - advancedFlows,
           advancedFlows,
+          ...flowRepair.deferredFlows(items),
           missingOrNoLongerReferencing: captured - items.length,
           incompleteBackup: !snapshot.flows || !snapshot.advancedFlows,
         };
-        plan.changed ||= items.length > 0;
+        plan.changed ||= ready.length > 0;
       }
       return { ...plan, previewId: signature(snapshot, targetId, plan.before, enabled) };
     });
@@ -375,7 +377,7 @@ module.exports = {
     return withToken(async client => {
       const items = await flowRepair.plan(client, snapshot, targetId, enabled);
       if (enabled && signature(items) !== before.flowDigest) {
-        throw new Error('Flows changed. Preview the restore again.');
+        throw new Error('Flows or replacement compatibility changed. Preview the restore again.');
       }
       const apply = () => restore.apply(client, snapshot, targetId, before);
       const result = targetId === 'recreate' ? await exclusivePairing(apply) : await apply();

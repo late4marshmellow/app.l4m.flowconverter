@@ -28,7 +28,7 @@ const failures = {
 
 async function runFromSettings({
   soft = false, reject = [], expireOnRejection = false, rejectWith = id => new Error(errors[id]),
-  prepare = () => {}, reply = result => result,
+  prepare = () => {}, reply = result => result, configure = () => {},
 } = {}) {
   const normal = { id: 'normal', name: 'Regular Flow', trigger: { deviceId: oldId, token: oldToken }, conditions: [], actions: [] };
   const advanced = { id: 'advanced', name: 'Advanced Flow', cards: { start: { deviceId: oldId, tokens: [oldToken, oldToken] } } };
@@ -76,11 +76,12 @@ async function runFromSettings({
     runFeedback: {},
     log: { value: '' },
   };
+  configure(Homey, ui);
   const run = vm.runInNewContext(`${script}
     loadedCapabilityPair = capabilityPair();
     availableOldCapabilityIds.add('button_up');
     availableNewCapabilities.push('button_1');
-    userCapabilityMappings = [{ oldCap: 'button_up', newCap: 'button_1' }];
+    userCapabilityMappings = document.getElementById('conversionMode').value === 'full_swap' ? [] : [{ oldCap: 'button_up', newCap: 'button_1' }];
     run`, {
     document: { getElementById: id => ui[id] },
   });
@@ -93,7 +94,7 @@ async function runFromSettings({
       request = runFlowConverter({ ...structuredClone(body), Homey }).then(result => {
         callback(null, reply(result));
         return result;
-      });
+      }, error => callback(error));
     },
   }, soft);
   assert.ok(request);
@@ -101,6 +102,32 @@ async function runFromSettings({
   const result = await request;
   return { result, writes, banner: ui.runFeedback, log: ui.log.value };
 }
+
+test('settings show inventory and destination errors on preview and apply without reporting any writes', async () => {
+  for (const soft of [true, false]) {
+    for (const unavailable of [true, false]) {
+      const { writes, banner, log } = await runFromSettings({
+        soft,
+        configure(Homey, ui) {
+          if (unavailable) {
+            ui.repairMode.value = 'unavailable';
+            ui.conversionMode.value = 'full_swap';
+            Homey.flow.getFlowCardTriggers = async () => [];
+            Homey.flow.getFlowCardConditions = async () => [];
+            Homey.flow.getFlowCardActions = async () => null;
+          } else {
+            Homey.devices.getDevices = async () => ({});
+          }
+        },
+      });
+      assert.deepEqual(writes, []);
+      assert.equal(banner.className, 'run-feedback error');
+      assert.match(banner.textContent, unavailable ? /action card inventory/i : /target device.*not found/i);
+      assert.ok(log.includes(banner.textContent));
+      assert.doesNotMatch(log, /Preview complete|Conversion applied/);
+    }
+  }
+});
 
 const scenarios = [
   {

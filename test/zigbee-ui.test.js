@@ -100,6 +100,27 @@ async function setup(legacy = false) {
   return { elements, calls, responses, reset, poll: () => timer() };
 }
 
+test('single restore shows deferred Flow reasons with and without other changes', async () => {
+  const { elements, calls, responses } = await setup();
+  elements.restoreTarget.value = 'new';
+  const deferred = { deferredIds: ['one'], deferredReasons: { one: 'Heating lacks measure_temperature.' } };
+  responses['/restore-preview/'] = { changed: false, flowPlan: { flows: 0, ...deferred } };
+  await elements.previewRestore.onclick();
+  assert.equal(elements.restoreConfirmation.hidden, true);
+  assert.match(elements.restoreStatus.textContent, /1 Flow.*deferred/);
+  assert.match(elements.restoreResult.textContent, /Heating.*measure_temperature/);
+  responses['/restore-preview/'] = { changed: true, before: { name: 'New' }, flowPlan: { flows: 1, ...deferred } };
+  await elements.previewRestore.onclick();
+  assert.equal(elements.restoreConfirmation.hidden, false);
+  assert.match(elements.restoreStatus.textContent, /1 Flow.*deferred/);
+  assert.match(elements.restoreChanges.textContent, /Heating.*measure_temperature/);
+  assert.equal(calls.some(call => call.path === '/restore-apply/'), false);
+  responses['/restore-apply/'] = { name: 'New', flowResult: { updated: 1, failed: 0, ...deferred } };
+  await elements.confirmRestore.onclick();
+  assert.match(elements.restoreStatus.textContent, /succeeded for 1.*1 Flow.*deferred/);
+  assert.match(elements.restoreResult.textContent, /Heating.*measure_temperature/);
+});
+
 test('Legacy Zigbee snapshots explain manual recovery and cannot start pairing', async () => {
   const { elements, calls } = await setup(true);
   assert.equal(elements.zigbeeSection.hidden, false);

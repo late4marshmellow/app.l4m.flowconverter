@@ -30,6 +30,7 @@ function fixture() {
       updateDevice: async ({ id, device }) => Object.assign(devices.get(id), device),
     },
     flow: {
+      getFlowCardActions: async () => [...devices.keys()].map(id => ({ id: `homey:device:${id}:press` })),
       getFlows: async () => ({}),
       getAdvancedFlows: async () => ({ [flow.id]: flow }),
       getAdvancedFlow: async () => flow,
@@ -67,8 +68,17 @@ test('batch recovery resumes saved mappings, defers shared Flows and applies eac
   const plan = await recovery.preview(api, settings(), second);
   await recovery.apply(api, settings(), { ...second, confirmed: plan.confirmed });
   await assert.rejects(recovery.repair(api, settings(), { sessionId, confirmed: deferred.confirmed }), /Preview/);
+  flow.cards[0].args = { token: `homey:device:${sources[0].id}|measure_temperature` };
+  const missing = await recovery.previewFlows(api, settings(), sessionId);
+  assert.equal(missing.ready, 0);
+  assert.match(missing.deferredReasons[flow.id], /Both.*measure_temperature/);
+  targets[0].capabilities = ['button', 'measure_temperature'];
   const ready = await recovery.previewFlows(api, settings(), sessionId);
   assert.equal(ready.ready, 1);
+  targets[0].capabilities = ['button'];
+  await assert.rejects(recovery.repair(api, settings(), { sessionId, confirmed: ready.confirmed }), /Preview/);
+  assert.deepEqual(writes, []);
+  targets[0].capabilities = ['button', 'measure_temperature'];
   const result = await recovery.repair(api, settings(), { sessionId, confirmed: ready.confirmed });
   assert.equal(result.flowResult.updated, 1);
   assert.equal(writes.length, 1);

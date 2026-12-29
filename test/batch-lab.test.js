@@ -62,6 +62,7 @@ test('batch routes recover a credential-paired device through the SDK and resume
     [`GET devices/device/${targetId}`]: () => devices.get(targetId),
     'GET drivers/driver': () => ({ [driverId]: { id: driverId, ownerUri, pair: true, ready: true } }),
     'GET flow/flow': () => ({}),
+    'GET flow/flowcardaction': () => [...devices.keys()].map(id => ({ id: `homey:device:${id}:on` })),
     'GET flow/advancedflow': () => ({ [flow.id]: flow }),
     [`GET flow/advancedflow/${flow.id}`]: () => flow,
     [`PUT flow/advancedflow/${flow.id}`]: body => {
@@ -193,6 +194,7 @@ test('Z-Wave handoff verifies secure inclusion evidence through the Lab API befo
       return {};
     },
     'GET flow/flow': () => ({}),
+    'GET flow/flowcardaction': () => [...devices.keys()].map(id => ({ id: `homey:device:${id}:on` })),
     'GET flow/advancedflow': () => ({ [flow.id]: flow }),
     [`GET flow/advancedflow/${flow.id}`]: () => flow,
     [`PUT flow/advancedflow/${flow.id}`]: body => Object.assign(flow, body),

@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { plan, apply } = require('../batch-flows');
 
+const replacements = ['b', 'c', 'x', 'y'].map(id => ({ id, capabilities: ['v'] }));
+
 function fixture() {
   const backups = ['a', 'b'].map(id => ({ device: { id }, flows: [{ id: 'one' }], advancedFlows: [{ id: 'two' }] }));
   const normal = { id: 'one', trigger: { uri: 'homey:device:a' }, actions: [{ args: { deviceId: 'b', text: 'a' } }] };
@@ -11,6 +13,7 @@ function fixture() {
   const writes = [];
   const reads = [];
   const flow = {
+    getFlowCardActions: async () => replacements.map(({ id }) => ({ id: `homey:device:${id}:on` })),
     getFlows: async () => [normal, { ...normal, id: 'other' }],
     getAdvancedFlows: async () => [advanced],
     getFlow: async options => {
@@ -35,7 +38,7 @@ function fixture() {
 
 test('batch remaps each original reference once without cascading, including embedded tokens', async () => {
   const { api, backups, normal, advanced, writes, reads } = fixture();
-  const preview = await plan(api, backups, { a: 'b', b: 'c' });
+  const preview = await plan(api, backups, { a: 'b', b: 'c' }, replacements);
   assert.deepEqual(writes, []);
   assert.equal((await apply(api, preview)).updated, 2);
   assert.deepEqual(writes, ['one', 'two']);
@@ -52,19 +55,19 @@ test('unresolved references defer only affected Flows, including references abse
   backups[1].device.name = 'Kitchen sensor';
   advanced.name = 'Heating routine';
   normal.actions = [];
-  const preview = await plan(api, backups, { a: 'x' });
+  const preview = await plan(api, backups, { a: 'x' }, replacements);
   assert.deepEqual(preview.deferredIds, ['two']);
   assert.match(preview.deferredReasons.two, /Heating routine.*Kitchen sensor/);
   await apply(api, preview);
   assert.deepEqual(writes, ['one']);
-  const resumed = await plan(api, backups, { a: 'x', b: 'y' });
+  const resumed = await plan(api, backups, { a: 'x', b: 'y' }, replacements);
   assert.equal((await apply(api, resumed)).updated, 1);
   assert.deepEqual(writes, ['one', 'two']);
 });
 
 test('changed Flows are skipped and unverified writes fail', async () => {
   const { api, backups, normal, writes } = fixture();
-  const preview = await plan(api, backups, { a: 'x', b: 'y' });
+  const preview = await plan(api, backups, { a: 'x', b: 'y' }, replacements);
   normal.actions = [];
   api.flow.updateAdvancedFlow = async () => {};
   const result = await apply(api, preview);
@@ -84,7 +87,7 @@ test('unchanged IDs stay intact and ambiguous merges are deferred', async () => 
 test('capability drift defers missing tokens and verifies the cards that can still be repaired', async () => {
   const { api, backups, normal, advanced } = fixture();
   backups[0].device.capabilities = ['probe', 'v'];
-  const devices = [{ id: 'x', capabilities: ['v'] }, { id: 'y' }];
+  const devices = replacements;
   normal.trigger.id = 'read';
   normal.actions.push({ args: { token: '[[homey:device:a|probe]]' } });
   advanced.cards.fromA = { id: 'homey:device:a:read' };
@@ -106,7 +109,7 @@ test('defers only Flows that also reference a missing device outside the batch',
   const { api, backups, normal, advanced, writes } = fixture();
   normal.actions.push({ uri: 'homey:device:missing-device' });
   advanced.cards.service = { args: { deviceId: 'external-service-id' } };
-  const devices = [{ id: 'x' }, { id: 'y' }];
+  const devices = [...replacements];
   const pending = await plan(api, backups, { a: 'x', b: 'y' }, devices);
   assert.deepEqual(pending.deferredIds, ['one']);
   assert.match(pending.deferredReasons.one, /outside this backup.*missing-device/);

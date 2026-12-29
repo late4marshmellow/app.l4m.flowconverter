@@ -1,41 +1,12 @@
 'use strict';
 
-const { sections, transform, writeChanges } = require('./restore-flows');
-
-async function readCardIds(api) {
-  const ids = new Set();
-  const reads = ['getFlowCardTriggers', 'getFlowCardConditions', 'getFlowCardActions'];
-  for (const result of await Promise.allSettled(reads.map(method => Promise.resolve().then(() => api.flow[method]({ $cache: false }))))) {
-    if (result.status !== 'fulfilled' || !result.value) {
-      continue;
-    }
-    for (const card of Object.values(result.value)) {
-      if (typeof card.id !== 'string') {
-        continue;
-      }
-      ids.add(card.id.startsWith('homey:') ? card.id : `${card.uri}:${card.id}`);
-    }
-  }
-  return ids;
-}
+const { sections, transform, writeChanges, referenceCheck } = require('./restore-flows');
 
 async function plan(api, backups, mappings, devices) {
   const sources = new Map(backups.map(({ device }) => [device.id.toLowerCase(), device.name || device.id]));
   const targets = new Map(Object.entries(mappings).map(([key, value]) => [key.toLowerCase(), value]));
   const devicesById = new Map((devices || []).map(device => [device.id.toLowerCase(), device]));
-  const missingBySource = new Map();
-  for (const { device } of backups) {
-    const id = device.id.toLowerCase();
-    const target = devicesById.get(targets.get(id)?.toLowerCase());
-    if (target && targets.get(id).toLowerCase() !== id) {
-      const capabilities = new Set([...(target.capabilities || []), ...Object.keys(target.capabilitiesObj || {})]);
-      const missing = (device.capabilities || []).filter(capability => !capabilities.has(capability));
-      if (missing.length) {
-        missingBySource.set(id, new Set(missing));
-      }
-    }
-  }
-  let cardIds;
+  const check = referenceCheck(api, devicesById);
   const items = [];
   const deferredIds = [];
   const deferredReasons = {};
@@ -56,8 +27,7 @@ async function plan(api, backups, mappings, devices) {
       const waitingFor = new Set();
       const missingOutsideBackup = new Set();
       const collisions = new Set();
-      const requiredCards = new Set();
-      const requiredTokens = new Set();
+      const required = [];
       const owners = new Map();
       const next = transform(data, (source, reference) => {
         const target = sources.has(source) ? targets.get(source) : source;
@@ -77,13 +47,7 @@ async function plan(api, backups, mappings, devices) {
         if (source === key) {
           return null;
         }
-        const missing = missingBySource.get(source);
-        if (missing?.has(reference?.token)) {
-          requiredTokens.add(reference.token);
-        }
-        if (missing && reference?.cardId) {
-          requiredCards.add(`homey:device:${target}:${reference.cardId}`);
-        }
+        required.push({ target, ...reference });
         changed = true;
         return target;
       });
@@ -98,15 +62,7 @@ async function plan(api, backups, mappings, devices) {
       if (collisions.size) {
         reasons.push('Multiple device references would merge into one replacement.');
       }
-      if (requiredTokens.size) {
-        reasons.push(`The replacement lacks ${[...requiredTokens].sort().join(', ')}.`);
-      }
-      if (!reasons.length && requiredCards.size) {
-        cardIds ||= await readCardIds(api);
-        if ([...requiredCards].some(card => !cardIds.has(card))) {
-          reasons.push('A Flow card could not be verified on the replacement.');
-        }
-      }
+      reasons.push(...await check(required));
       if (reasons.length) {
         deferredIds.push(id);
         deferredReasons[id] = `${flow.name || id}. ${reasons.join(' ')}`;

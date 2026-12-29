@@ -2615,6 +2615,12 @@ function mode(multiple) {
         if (fallback && access === accessGeneration) await copyDisplayedCode(field, get(statusId));
       }
 
+      function deferredFlowNote(result) {
+        const count = result?.deferredIds?.length;
+        if (!count) return '';
+        return ' ' + count + (count === 1 ? ' Flow deferred.' : ' Flows deferred.') + ' See the reasons below.';
+      }
+
       function displayJson(data) {
         return JSON.stringify(data, (key, value) => {
           if (/^(sealed|password|url|settingsValues|credentials|previewId|fingerprint|flowDigest|snapshot|payload)$/i.test(key)) return undefined;
@@ -3161,10 +3167,12 @@ updateBackupZwaveWarning();
         const targetId = target.value;
         const options = { snapshot, targetId, repairFlows: repairFlows.checked };
         const changes = await request('/restore-preview/', options);
+        const flowNote = deferredFlowNote(changes.flowPlan);
         const hasFlows = changes.flowPlan?.flows > 0 || changes.flowPlan?.advancedFlows > 0;
         if (changes.changed === false && !hasFlows && !changes.settings?.length && !changes.changedSettings?.length && targetId !== 'recreate') {
           get('restoreResult').textContent = displayJson(changes);
-          if (changes.skippedSettings?.length) return 'No changes to apply. Some settings were skipped.';
+          if (changes.skippedSettings?.length) return 'No changes to apply. Some settings were skipped.' + flowNote;
+          if (flowNote) return 'No changes to apply.' + flowNote;
           return 'No changes needed.';
         }
         get('restorePrompt').textContent = targetId === 'recreate'
@@ -3173,7 +3181,8 @@ updateBackupZwaveWarning();
         get('restoreChanges').textContent = displayJson(changes);
         plan = { ...options, before: changes.before, previewId: changes.previewId };
         get('restoreConfirmation').hidden = false;
-        return 'Review the proposed changes. Only setting names are shown.';
+        if (targetId === 'recreate' && hasFlows) return 'Flow compatibility will be checked after the camera is created.';
+        return 'Review the proposed changes. Only setting names are shown.' + flowNote;
       });
       get('confirmRestore').onclick = async () => {
         if (!plan || plan.targetId !== target.value || plan.snapshot !== snapshot || plan.repairFlows !== repairFlows.checked) return;
@@ -3193,7 +3202,7 @@ updateBackupZwaveWarning();
           get('restoreResult').textContent = displayJson(result);
           const flows = result.flowResult;
           const summary = flows ? ' Flow updates succeeded for ' + flows.updated + ' and failed for ' + flows.failed + '.' : '';
-          return 'Restore result for ' + result.name + '.' + summary + warning;
+          return 'Restore result for ' + result.name + '.' + summary + deferredFlowNote(flows) + warning;
         });
       };
       return () => {

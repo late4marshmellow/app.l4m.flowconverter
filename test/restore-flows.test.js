@@ -13,6 +13,7 @@ function fixture() {
   const normal = { id: 'one', trigger: { uri }, actions: [{ args: { text: source } }], conditions: [] };
   const advanced = { id: 'two', cards: { start: { id: `${uri}:on`, args: { text: `[[${uri}|image]]` }, output: ['next'] } } };
   const flow = {
+    getFlowCardTriggers: async () => [{ id: `homey:device:${target}:on` }],
     getFlows: async () => [normal, { ...normal, id: 'other' }],
     getAdvancedFlows: async () => [advanced],
     getFlow: async () => normal,
@@ -20,7 +21,9 @@ function fixture() {
     updateFlow: async arg => Object.assign(normal, arg.flow),
     updateAdvancedFlow: async arg => Object.assign(advanced, arg.advancedflow),
   };
-  return { api: { flow, devices: { getDevices: async () => [] } }, normal, advanced };
+  const replacement = { id: target, capabilities: ['image'] };
+  const devices = { getDevices: async () => [replacement] };
+  return { api: { flow, devices }, normal, advanced };
 }
 
 test('repair updates only captured Flow references and preserves Advanced graph links', async () => {
@@ -55,6 +58,7 @@ test('overlapping Lab repairs cannot both write the same Flow from one preview',
   const { api, normal } = fixture();
   const [item] = await plan(api, snapshot, target, true);
   const other = '4fb15e16-c08a-45ab-b63c-998a307473ce';
+  api.devices.getDevices = async () => [{ id: target }, { id: other }];
   let notifyStarted;
   const started = new Promise(resolve => {
     notifyStarted = resolve;
