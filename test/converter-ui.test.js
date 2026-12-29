@@ -76,7 +76,12 @@ async function runFromSettings({
     runFeedback: {},
     log: { value: '' },
   };
-  const run = vm.runInNewContext(`${script}\nuserCapabilityMappings = [{ oldCap: 'button_up', newCap: 'button_1' }];\nrun`, {
+  const run = vm.runInNewContext(`${script}
+    loadedCapabilityPair = capabilityPair();
+    availableOldCapabilityIds.add('button_up');
+    availableNewCapabilities.push('button_1');
+    userCapabilityMappings = [{ oldCap: 'button_up', newCap: 'button_1' }];
+    run`, {
     document: { getElementById: id => ui[id] },
   });
   let request;
@@ -227,4 +232,142 @@ test('a count without a complete write outcome cannot show a green banner', asyn
   assert.match(banner.textContent, /outcome could not be confirmed/);
   assert.ok(log.includes(banner.textContent));
   assert.doesNotMatch(log, /updated successfully/);
+});
+
+function converterUI() {
+  const ui = {};
+  const requests = [];
+  const getElementById = id => {
+    ui[id] ||= {
+      id, value: '', style: {}, classList: { remove() {} },
+      addEventListener(event, listener) {
+        this[event] = listener;
+      },
+    };
+    return ui[id];
+  };
+  getElementById('oldDeviceSearch').value = oldId;
+  getElementById('newDeviceSearch').value = newId;
+  getElementById('repairMode').value = 'standard';
+  getElementById('conversionMode').value = 'full_swap_with_mapping';
+  getElementById('softRun').checked = true;
+  const state = vm.runInNewContext(`${script}
+    initApiKey = initBackupSection = () => {};
+    loadedCapabilityPair = capabilityPair();
+    availableOldCapabilityIds = new Set(['dim', 'button_up']);
+    availableNewCapabilities = ['level', 'dim', 'button_1'];
+    onHomeyReady(Homey);
+    ({ flowSelectedIds, capabilitySelectedIds, userCapabilityMappings, updateConfigurationHint })`, {
+    document: { getElementById, addEventListener() {} },
+    Homey: { api(method, path, body) {
+      if (path === '/run/') {
+        requests.push(structuredClone(body));
+      }
+    } },
+  });
+  return { ui, requests, ...state };
+}
+
+test('Converter explains each mode and requires confirmation only for Apply changes', () => {
+  const { ui, requests } = converterUI();
+  assert.match(ui.repairHint.textContent, /cards and variables/);
+  ui.repairMode.value = 'unavailable';
+  ui.repairMode.change();
+  assert.match(ui.repairHint.textContent, /unavailable Flow cards/);
+  ui.repairMode.value = 'broken';
+  ui.repairMode.change();
+  assert.match(ui.repairHint.textContent, /no longer provides/);
+  ui.conversionMode.value = 'full_swap';
+  ui.conversionMode.change();
+  assert.match(ui.modeHint.textContent, /original capability IDs/);
+  assert.equal(ui.runLabel.textContent, 'Preview changes');
+  ui.runBtn.click();
+  assert.equal(requests[0].softRun, true);
+  ui.softRun.checked = false;
+  ui.softRun.change();
+  assert.equal(ui.runLabel.textContent, 'Apply changes');
+  ui.runBtn.click();
+  assert.equal(ui.applyConfirmBox.style.display, 'block');
+  ui.cancelApplyBtn.click();
+  ui.runBtn.click();
+  ui.softRun.checked = true;
+  ui.softRun.change();
+  assert.equal(ui.applyConfirmBox.style.display, 'none');
+  assert.equal(ui.runFeedback.textContent, '');
+  assert.equal(ui.runLabel.textContent, 'Preview changes');
+  assert.equal(requests.length, 1);
+  ui.softRun.checked = false;
+  ui.softRun.change();
+  ui.runBtn.click();
+  assert.equal(requests.length, 1);
+  ui.confirmApplyBtn.click();
+  assert.equal(requests[1].softRun, false);
+});
+
+test('Converter preserves scope across conflicts, mode changes and advanced settings toggles', () => {
+  const {
+    ui, requests, flowSelectedIds, capabilitySelectedIds, userCapabilityMappings, updateConfigurationHint,
+  } = converterUI();
+  ui.enableTargeting.checked = true;
+  flowSelectedIds.add('normal');
+  capabilitySelectedIds.add('dim');
+  assert.match(updateConfigurationHint(), /Broken variables only/);
+  assert.equal(ui.runBtn.disabled, true);
+  ui.runBtn.click();
+  ui.repairMode.value = 'broken';
+  ui.repairMode.change();
+  assert.equal(ui.runBtn.disabled, false);
+  userCapabilityMappings.push({ oldCap: 'button_up', newCap: 'button_1' });
+  assert.match(updateConfigurationHint(), /cannot be used together/);
+  ui.runBtn.click();
+  ui.enableTargeting.checked = false;
+  ui.enableTargeting.change();
+  assert.match(ui.configurationHint.textContent, /back on/);
+  ui.runBtn.click();
+  assert.equal(requests.length, 0);
+  ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  assert.equal(ui.repairMode.value, 'broken');
+  assert.equal(userCapabilityMappings.length, 1);
+  userCapabilityMappings.pop();
+  ui.runBtn.click();
+  assert.deepEqual(requests[0].capabilityFilters, ['dim']);
+  assert.deepEqual(requests[0].flowIds, ['normal']);
+});
+
+test('Converter blocks missing, incomplete and incompatible mappings until corrected', () => {
+  const { ui, requests, userCapabilityMappings, updateConfigurationHint } = converterUI();
+  ui.conversionMode.value = 'mapped_capabilities_only';
+  ui.conversionMode.change();
+  assert.match(ui.configurationHint.textContent, /at least one complete mapping/);
+  ui.enableTargeting.checked = true;
+  userCapabilityMappings.push({ oldCap: 'dim', newCap: ' ' });
+  assert.match(updateConfigurationHint(), /both capabilities/);
+  userCapabilityMappings[0].newCap = 'level';
+  ui.conversionMode.value = 'full_swap';
+  ui.conversionMode.change();
+  assert.match(ui.configurationHint.textContent, /remove the mappings/);
+  ui.runBtn.click();
+  ui.conversionMode.value = 'mapped_capabilities_only';
+  ui.repairMode.value = 'unavailable';
+  ui.repairMode.change();
+  assert.match(ui.configurationHint.textContent, /Standard replace/);
+  ui.runBtn.click();
+  assert.equal(requests.length, 0);
+  ui.repairMode.value = 'standard';
+  ui.repairMode.change();
+  ui.runBtn.click();
+  assert.deepEqual(requests[0].capabilityMapping, { dim: 'level' });
+});
+
+test('Converter keeps unsupported selections blocked when devices change', () => {
+  const { ui, requests, userCapabilityMappings, updateConfigurationHint } = converterUI();
+  ui.enableTargeting.checked = true;
+  userCapabilityMappings.push({ oldCap: 'dim', newCap: 'missing' });
+  assert.match(updateConfigurationHint(), /missing from the selected devices/);
+  ui.newDeviceSearch.value = oldId;
+  assert.match(updateConfigurationHint(), /Wait for capabilities/);
+  ui.runBtn.click();
+  assert.equal(userCapabilityMappings[0].newCap, 'missing');
+  assert.equal(requests.length, 0);
 });
