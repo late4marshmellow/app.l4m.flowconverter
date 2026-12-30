@@ -22,5 +22,8 @@
   },
   "2.0.2": {
     "en": "Improved the safety of device replacements and restores. The app now checks that replacement devices exist, protects working Flows from accidental changes, and explains when a Flow cannot be safely restored."
+  },
+  "2.0.3": {
+    "en": "adjusted text in darkmode for readability"
   }
 }

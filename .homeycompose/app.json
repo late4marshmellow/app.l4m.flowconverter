@@ -6,7 +6,7 @@
   "description": {
     "en": "Back up devices and reconnect your Flows after re-pairing or replacing them."
   },
-  "version": "2.0.2",
+  "version": "2.0.3",
   "sdk": 3,
   "platforms": [
     "local"
