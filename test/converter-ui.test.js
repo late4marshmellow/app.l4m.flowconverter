@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const api = require('../api');
 const { runFlowConverter } = require('../flowconverter');
 
 const html = fs.readFileSync(require.resolve('../settings/index.html'), 'utf8');
@@ -264,13 +265,25 @@ test('a count without a complete write outcome cannot show a green banner', asyn
 function converterUI() {
   const ui = {};
   const requests = [];
+  const capabilityRequests = [];
+  const capabilityResponses = [];
+  const element = id => ({
+    id, value: '', style: {}, classList: { remove() {} }, children: [],
+    appendChild(child) {
+      this.children.push(child);
+    },
+    addEventListener(event, listener) {
+      this[event] = listener;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    set innerHTML(value) {
+      this.children = [];
+    },
+  });
   const getElementById = id => {
-    ui[id] ||= {
-      id, value: '', style: {}, classList: { remove() {} },
-      addEventListener(event, listener) {
-        this[event] = listener;
-      },
-    };
+    ui[id] ||= element(id);
     return ui[id];
   };
   getElementById('oldDeviceSearch').value = oldId;
@@ -278,21 +291,28 @@ function converterUI() {
   getElementById('repairMode').value = 'standard';
   getElementById('conversionMode').value = 'full_swap_with_mapping';
   getElementById('softRun').checked = true;
+  getElementById('allowAmbiguousMerge').checked = false;
+  getElementById('allowClassMismatch').checked = false;
   const state = vm.runInNewContext(`${script}
     initApiKey = initBackupSection = () => {};
     loadedCapabilityPair = capabilityPair();
     availableOldCapabilityIds = new Set(['dim', 'button_up']);
+    repairableCapabilityIds = new Set(['dim']);
     availableNewCapabilities = ['level', 'dim', 'button_1'];
     onHomeyReady(Homey);
     ({ flowSelectedIds, capabilitySelectedIds, userCapabilityMappings, updateConfigurationHint })`, {
-    document: { getElementById, addEventListener() {} },
-    Homey: { api(method, path, body) {
+    URLSearchParams,
+    document: { getElementById, createElement: element, addEventListener() {} },
+    Homey: { api(method, path, body, callback) {
       if (path === '/run/') {
         requests.push(structuredClone(body));
+      } else if (path.startsWith('/capability-list/')) {
+        capabilityRequests.push(path);
+        capabilityResponses.push(callback);
       }
     } },
   });
-  return { ui, requests, ...state };
+  return { ui, requests, capabilityRequests, capabilityResponses, ...state };
 }
 
 test('Converter explains each mode and requires confirmation only for Apply changes', () => {
@@ -304,6 +324,8 @@ test('Converter explains each mode and requires confirmation only for Apply chan
   ui.repairMode.value = 'broken';
   ui.repairMode.change();
   assert.match(ui.repairHint.textContent, /no longer provides/);
+  ui.repairMode.value = 'standard';
+  ui.repairMode.change();
   ui.conversionMode.value = 'full_swap';
   ui.conversionMode.change();
   assert.match(ui.modeHint.textContent, /original capability IDs/);
@@ -331,60 +353,188 @@ test('Converter explains each mode and requires confirmation only for Apply chan
   assert.equal(requests[1].softRun, false);
 });
 
-test('Converter preserves scope across conflicts, mode changes and advanced settings toggles', () => {
+test('Converter shows only applicable controls and submits only their settings across mode changes', () => {
   const {
-    ui, requests, flowSelectedIds, capabilitySelectedIds, userCapabilityMappings, updateConfigurationHint,
+    ui, requests, flowSelectedIds, capabilitySelectedIds, userCapabilityMappings,
   } = converterUI();
+  assert.equal(ui.targetingPanel.hidden, true);
+  assert.equal(ui.conversionModeField.hidden, false);
+  assert.equal(ui.classMismatchOption.hidden, false);
   ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  ui.allowClassMismatch.checked = true;
+  ui.allowAmbiguousMerge.checked = true;
   flowSelectedIds.add('normal');
   capabilitySelectedIds.add('dim');
-  assert.match(updateConfigurationHint(), /Broken variables only/);
-  assert.equal(ui.runBtn.disabled, true);
-  ui.runBtn.click();
-  ui.repairMode.value = 'broken';
-  ui.repairMode.change();
-  assert.equal(ui.runBtn.disabled, false);
   userCapabilityMappings.push({ oldCap: 'button_up', newCap: 'button_1' });
-  assert.match(updateConfigurationHint(), /cannot be used together/);
-  ui.runBtn.click();
+  for (const mode of ['full_swap_with_mapping', 'full_swap', 'mapped_capabilities_only']) {
+    ui.conversionMode.value = mode;
+    ui.conversionMode.change();
+    for (const repair of ['standard', 'unavailable', 'broken', 'standard']) {
+      const standard = repair === 'standard';
+      const broken = repair === 'broken';
+      const mapping = standard && mode !== 'full_swap';
+      ui.repairMode.value = repair;
+      ui.repairMode.change();
+      assert.equal(ui.targetingPanel.hidden, false);
+      assert.equal(ui.advancedOption.hidden, standard && mode === 'mapped_capabilities_only');
+      assert.equal(ui.conversionModeField.hidden, !standard);
+      assert.equal(ui.classMismatchOption.hidden, broken);
+      assert.equal(ui.capabilityMappingPanel.hidden, !mapping);
+      assert.equal(ui.capabilityTargetingPanel.hidden, !broken);
+      assert.equal(ui.runBtn.disabled, false);
+      ui.runBtn.click();
+      assert.deepEqual(requests.pop(), {
+        oldIds: [oldId], newIds: [newId], flowIds: ['normal'], softRun: true,
+        repairMode: repair, conversionMode: standard ? mode : 'full_swap',
+        allowAmbiguousMerge: true, allowClassMismatch: !broken,
+        capabilityMapping: mapping ? { button_up: 'button_1' } : {},
+        capabilityFilters: broken ? ['dim'] : [],
+      });
+    }
+  }
+});
+
+test('Converter keeps a selected Flow scope when advanced settings are turned off and back on', () => {
+  const { ui, requests, flowSelectedIds } = converterUI();
+  ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  flowSelectedIds.add('normal');
   ui.enableTargeting.checked = false;
   ui.enableTargeting.change();
+  assert.equal(ui.targetingPanel.hidden, true);
   assert.match(ui.configurationHint.textContent, /back on/);
   ui.runBtn.click();
   assert.equal(requests.length, 0);
   ui.enableTargeting.checked = true;
   ui.enableTargeting.change();
-  assert.equal(ui.repairMode.value, 'broken');
-  assert.equal(userCapabilityMappings.length, 1);
-  userCapabilityMappings.pop();
   ui.runBtn.click();
-  assert.deepEqual(requests[0].capabilityFilters, ['dim']);
   assert.deepEqual(requests[0].flowIds, ['normal']);
 });
 
-test('Converter blocks missing, incomplete and incompatible mappings until corrected', () => {
+test('Converter validates required and incomplete mappings only while they apply', () => {
   const { ui, requests, userCapabilityMappings, updateConfigurationHint } = converterUI();
   ui.conversionMode.value = 'mapped_capabilities_only';
   ui.conversionMode.change();
   assert.match(ui.configurationHint.textContent, /at least one complete mapping/);
-  ui.enableTargeting.checked = true;
+  assert.equal(ui.advancedOption.hidden, true);
+  assert.equal(ui.targetingPanel.hidden, false);
+  assert.equal(ui.capabilityMappingPanel.open, true);
   userCapabilityMappings.push({ oldCap: 'dim', newCap: ' ' });
   assert.match(updateConfigurationHint(), /both capabilities/);
-  userCapabilityMappings[0].newCap = 'level';
-  ui.conversionMode.value = 'full_swap';
-  ui.conversionMode.change();
-  assert.match(ui.configurationHint.textContent, /remove the mappings/);
-  ui.runBtn.click();
-  ui.conversionMode.value = 'mapped_capabilities_only';
-  ui.repairMode.value = 'unavailable';
-  ui.repairMode.change();
-  assert.match(ui.configurationHint.textContent, /Standard replace/);
   ui.runBtn.click();
   assert.equal(requests.length, 0);
+  ui.conversionMode.value = 'full_swap';
+  ui.conversionMode.change();
+  assert.equal(ui.advancedOption.hidden, false);
+  assert.equal(ui.targetingPanel.hidden, true);
+  assert.equal(ui.runBtn.disabled, false);
+  ui.runBtn.click();
+  assert.deepEqual(requests[0].capabilityMapping, {});
+  ui.conversionMode.value = 'mapped_capabilities_only';
+  ui.conversionMode.change();
+  assert.match(ui.configurationHint.textContent, /both capabilities/);
+  userCapabilityMappings[0].newCap = 'level';
+  updateConfigurationHint();
+  ui.runBtn.click();
+  assert.deepEqual(requests[1].capabilityMapping, { dim: 'level' });
+});
+
+test('Converter loads capabilities only for the active tool and isolates the broken variable search', () => {
+  const { ui, capabilityRequests } = converterUI();
+  ui.conversionMode.value = 'full_swap';
+  ui.conversionMode.change();
+  ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  ui.repairMode.value = 'unavailable';
+  ui.repairMode.change();
+  ui.refreshBtn.click();
+  assert.deepEqual(capabilityRequests, []);
+  ui.capabilitySearch.value = 'dim';
+  ui.repairMode.value = 'broken';
+  ui.repairMode.change();
+  assert.doesNotMatch(capabilityRequests.pop(), /&q=/);
   ui.repairMode.value = 'standard';
   ui.repairMode.change();
+  assert.deepEqual(capabilityRequests, []);
+  ui.conversionMode.value = 'full_swap_with_mapping';
+  ui.conversionMode.change();
+  assert.doesNotMatch(capabilityRequests.pop(), /&q=/);
+  ui.refreshBtn.click();
+  assert.doesNotMatch(capabilityRequests.pop(), /&q=/);
+});
+
+test('Broken variables only lists repairable tokens before applying the result limit and keeps the full mapping inventory', async () => {
+  const oldCapabilities = Array.from({ length: 205 }, (_, i) => `active_${i}`);
+  const devices = [
+    { id: oldId, capabilities: oldCapabilities },
+    { id: newId, capabilities: ['active_0', 'dim', 'temperature'] },
+  ];
+  const token = id => `homey:device:${oldId}|${id}`;
+  const client = {
+    devices: { getDevices: async () => devices },
+    flow: {
+      getFlows: async () => [{ tokens: [token('active_0'), token('dim'), token('unsupported')] }],
+      getAdvancedFlows: async () => [{ cards: { start: { value: token('temperature') } } }],
+    },
+  };
+  api.setApp({ _withDecryptedToken: async () => client });
+  const query = { oldId, newId };
+  const results = await api.getCapabilityList({ query });
+  assert.equal(results.capabilities.length, 200);
+  assert.deepEqual(results.repairableCapabilities, ['dim', 'temperature']);
+  assert.ok(results.oldCapabilities.includes('unsupported'));
+  const search = await api.getCapabilityList({ query: { ...query, q: 'temp' } });
+  assert.deepEqual(search.capabilities.map(item => item.id), ['temperature']);
+  assert.deepEqual(search.repairableCapabilities, results.repairableCapabilities);
+});
+
+test('Capability search preserves selections but a previously broken variable on another device cannot silently restrict repairs', () => {
+  const { ui, requests, capabilityResponses, capabilitySelectedIds } = converterUI();
+  ui.repairMode.value = 'broken';
+  ui.repairMode.change();
+  ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  const ids = ['dim', 'temperature'];
+  const inventory = { oldCapabilities: ids, newDeviceCapabilities: ids, repairableCapabilities: ids };
+  capabilityResponses.pop()(null, inventory);
+  capabilitySelectedIds.add('dim');
+  ui.capabilitySearch.value = 'TEMP';
+  ui.capabilitySearch.input();
+  assert.deepEqual(ui.capabilitySelect.children.map(row => row.children[0].value), ['temperature']);
   ui.runBtn.click();
-  assert.deepEqual(requests[0].capabilityMapping, { dim: 'level' });
+  assert.deepEqual(requests[0].capabilityFilters, ['dim']);
+  ui.oldDeviceSearch.value = '46c0fbe6-3697-4a87-9d8c-9cb6b820e1f4';
+  ui.refreshBtn.click();
+  capabilityResponses.pop()(null, { ...inventory, repairableCapabilities: ['temperature'] });
+  assert.match(ui.configurationHint.textContent, /Clear all selected/);
+  ui.runBtn.click();
+  assert.equal(requests.length, 1);
+  ui.capabilityClearBtn.click();
+  assert.equal(ui.runBtn.disabled, false);
+});
+
+test('Converter cancels pending Apply when switching to a different scope', () => {
+  const { ui, requests, capabilitySelectedIds } = converterUI();
+  ui.enableTargeting.checked = true;
+  ui.enableTargeting.change();
+  ui.allowClassMismatch.checked = true;
+  ui.softRun.checked = false;
+  ui.softRun.change();
+  ui.runBtn.click();
+  assert.equal(ui.applyConfirmBox.style.display, 'block');
+  ui.repairMode.value = 'broken';
+  ui.repairMode.change();
+  assert.equal(ui.applyConfirmBox.style.display, 'none');
+  ui.confirmApplyBtn.click();
+  assert.equal(requests.length, 0);
+  capabilitySelectedIds.add('dim');
+  ui.runBtn.click();
+  ui.confirmApplyBtn.click();
+  assert.equal(requests[0].softRun, false);
+  assert.deepEqual(requests[0].capabilityFilters, ['dim']);
+  assert.equal(requests[0].allowClassMismatch, false);
+  assert.equal(requests[0].conversionMode, 'full_swap');
 });
 
 test('Converter keeps unsupported selections blocked when devices change', () => {

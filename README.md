@@ -1,6 +1,8 @@
-# Flow Converter⁺
+# Flow Converter⁺ for Homey
 
-Flow Converter⁺ backs up devices, guides recovery for supported drivers, and repairs device references in Homey Flows and Advanced Flows. Open the app’s settings on Homey Pro and choose **Converter**, **Backup**, or **Restore**.
+Flow Converter⁺ moves device references in your Flows and Advanced Flows when you replace or re-pair a device. Pick the old and new devices in the app settings on Homey Pro, preview the changes and update the affected Flows in one go. You can do this even if you already deleted the old device and never made a backup.
+
+**Coming from Flow Converter 1.2.0?** Open **Converter** for the familiar device swap, deleted device search, Flow targeting and capability mapping. The settings now follow your repair mode, and the run button shows whether you’re previewing or applying changes. **Backup** and **Restore** are optional tools for saving device settings and reconnecting existing Flows after re-pairing.
 
 ## Connect to Homey
 
@@ -9,6 +11,50 @@ Flow Converter⁺ backs up devices, guides recovery for supported drivers, and r
 3. Paste the key into the app’s **API key** section and save it.
 
 The API key panel checks for missing and extra permissions when you save a key or open settings. If you need a replacement, create a new key in Homey with just the two permissions above. When you clear the saved key, the three tools are hidden until you save a key again. Backups stay in the library.
+
+## Converter
+
+### Replace or re-pair a device
+
+1. Open **Converter** and leave **Repair mode** on **Standard replace** for a regular device swap.
+2. In **Old device**, search by name or paste the old device ID. If the device is gone and you don’t know its ID, open **Find deleted devices in Flows**, choose **Scan now** and select a result.
+3. In **New device**, choose the replacement you’ve added to Homey. Check the direction of the swap, especially if both devices are still active.
+4. Choose **Device swap only** if the replacement uses the same capability IDs. If some IDs differ, use **Swap + capability mapping** and add the translations under **Enable advanced settings**.
+5. Leave **Soft run (preview)** on and choose **Preview changes**. Check the **Activity log** for affected Flows, skipped Flows and variable token counts.
+6. Once the preview looks right, turn off **Soft run (preview)**, choose **Apply changes**, then **Confirm Apply**. Check the results and test the affected Flows.
+
+### Choose what to repair
+
+| Repair mode | What changes | Available advanced settings |
+| --- | --- | --- |
+| **Standard replace** | Replaces device references according to the conversion mode below. | Flow targeting and, for modes that support it, capability mapping |
+| **Unavailable cards only** | Replaces references only in Flow cards Homey reports as unavailable. | Flow targeting |
+| **Broken variables only** | Repairs variable tokens the old device no longer provides when the replacement supports the same capability. | Flow targeting and capability targeting |
+
+### Conversion modes for Standard replace
+
+- **Device swap only** changes the device ID and keeps the original capability IDs.
+- **Swap + capability mapping** also translates the variable tokens you map. For example, if a button uses `button_up` on the old device and `button_1` on the new one, add that pair under **Capability translating/mapping**.
+- **Mapped capabilities only** opens the mapping controls automatically. Add at least one complete mapping. Only the variable tokens you map move to the replacement. Other references stay on the original device.
+
+Mapping translates capability IDs in variable tokens. Check that the replacement supports the Flow cards you use, especially when switching brands.
+
+### Limit a conversion
+
+Turn on **Enable advanced settings** to see the tools available for the current mode. In **Mapped capabilities only**, these tools are already visible.
+
+- **Flow targeting** limits any repair to the Flows you select. An empty selection includes all matching Flows.
+- **Capability translating/mapping** pairs one old capability with one new capability. Choose a conversion mode that supports mapping to see this option.
+- **Capability targeting** lists only broken variables the replacement supports. Choose a subset to repair, or leave the selection empty to include all of them.
+
+Changing modes keeps your selections while the settings page is open. Only the options available in the current mode affect the run.
+
+### Safety checks
+
+- The replacement must exist in Homey and have a different ID from the old device.
+- Converter skips Flows that already use both devices. Enable **Allow both old and new IDs in the same flow** only if you want to merge their references.
+- **Standard replace** and **Unavailable cards only** check device classes when both are known. Use **Allow class mismatch** for an intentional change of device type. Homey can’t supply the class of a deleted device. **Broken variables only** checks capability support across device classes.
+- When applying a mapping, Converter skips the entire Flow if it can’t resolve a capability in the scope of the conversion. Check the **Activity log** before retrying.
 
 ## Backup
 
@@ -32,7 +78,9 @@ Restoring applies supported settings and can reconnect saved device references i
 
 ### Single device
 
-Preview changes against an existing compatible device. For a missing Zigbee device, start by checking for the original hardware. For a v2 backup with a saved camera URL, **Recreate missing virtual IP camera** is available when the Virtual IP Camera driver and the saved zone are present. If the camera is created and a later step fails, refresh the device list and select that camera to finish.
+If you’ve already re-paired the device, choose **Refresh device list** and select its new Homey ID. The target must match the original driver and device class. When the old ID is missing, **Repair device references in existing Flows and Advanced Flows** is selected by default. Choose **Preview changes**, review the proposed updates and choose **Confirm restore**.
+
+For a missing Zigbee device, start by checking for the original hardware. For a v2 backup with a saved camera URL, **Recreate missing virtual IP camera** is available when the Virtual IP Camera driver and the saved zone are present. If the camera is created and a later step fails, refresh the device list and select that camera to finish.
 
 ### Multiple devices
 
@@ -74,90 +122,6 @@ Create and save a fresh snapshot while the original device is still present. Ver
 2. Choose **Start Zigbee pairing with original driver** only when ready. This can open the Zigbee network. Keep the page open and put the original device into pairing mode when prompted. Flow Converter⁺ uses Homey's driver-specific filters and watches the device inventory. It requests closure on cancellation, after 90 seconds or after 18 seconds without status checks.
 3. If guided pairing is unavailable or Homey ends the session, check the inventory before retrying. You can add the device through the original app in Homey and check again.
 4. Review the matched device, settings and Flow counts before confirming. Multiple devices sharing an address, a different device class or a different driver block automatic recovery. For intentional hardware or driver replacements use the Converter separately.
-
-## Converter
-
-Use **Converter** to move device references from an old device ID to a replacement in Flows and Advanced Flows. It supports intentional replacements, re-paired devices, and Flows that still reference a deleted device ID.
-
-### What it can do
-
-- Replace one device UUID with another across Flows and Advanced Flows
-- Preview changes with `Soft run` before applying anything
-- Find deleted device IDs still referenced in flows
-- Use one old-device search field for both active devices and pasted deleted UUIDs
-- Warn when the old ID still exists as an active device
-- Block accidental same-ID conversions
-- Block class-mismatch conversions by default, with an override when you intentionally want it
-- Map different capability IDs together to safely transition flows to different brands or device types
-- Scope a run to selected flows or specific tokens only
-- Show detailed result output, including affected flows and converted variable-token counts
-
-### Repair modes
-
-The app currently supports three repair modes:
-
-1. `Standard replace`
-   Replaces all matching old device ID references in the selected flow data.
-
-2. `Unavailable cards only`
-   Only touches cards that Homey currently treats as unavailable.
-
-3. `Broken variables only`
-   Only repairs broken variable droptokens in the format `homey:device:<id>|<capability>`.
-
-### Typical workflow
-
-1. Save an API key
-2. If the old device was deleted, optionally open `Find deleted devices in flows` and scan for orphaned IDs
-3. Enter or paste the old device in `Old Device`
-4. Select or paste the replacement in `New Device`
-5. Choose the repair mode
-6. Keep `Soft run` enabled and run a preview first
-7. Review the log output
-8. Disable `Soft run` only when the preview looks correct
-9. Confirm apply
-
-### Advanced settings
-
-`Enable advanced settings` reveals three extra tools designed for complex migrations:
-
-- **Capability translating/mapping**: Allows you to translate specific capabilities from the old device to different capabilities on the new device (e.g., convert `button_up` to `button_1`). This is particularly useful when migrating to a device from a different brand that doesn't use the exact same capability IDs. Using this disables Custom Capability targeting to prevent conflicting rules.
-- **Flow targeting**: Manually select specific flows to be processed by the converter. Unselected flows are skipped.
-- **Capability targeting**: Shows a full capability list for the selected old device ID, allowing you to run replacements only on selected drop-tokens while leaving others alone. Entries unsupported by the new device are visible but not selectable.
-
-These lists are dynamically populated against your Homey when advanced targeting is enabled.
-
-### Safety guards
-
-The app includes several protections:
-
-- Same old/new ID is blocked
-- Old active device is highlighted so direction mistakes are easier to catch
-- Class mismatch is blocked by default in standard and unavailable modes
-- Apply mode requires an extra confirmation step
-- Flows that already contain both old and new IDs are reported in the log for review
-- Strict 1:1 capability mapping prevents creating broken states where multiple new capabilities overwrite the same old functionality
-
-### Notes about deleted devices
-
-Deleted devices do not exist in the active device registry anymore, so they do not have a live device object.
-
-That means:
-
-- they can still be found by scanning flow references
-- their UUID can still be used as the old device input
-- their original device class is not available from Homey anymore
-
-### Output and diagnostics
-
-The log includes:
-
-- total affected flows
-- updated flows and advanced flows
-- converted variable-token totals
-- class mismatch warnings
-- mixed old/new ID flow warnings
-- broken-variable diagnostics when relevant
 
 ## Current Scope
 

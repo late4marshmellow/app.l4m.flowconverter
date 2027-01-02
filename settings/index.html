@@ -148,10 +148,13 @@
     .multi-actions{margin:12px 0 8px}
     .multi-count{margin-left:auto;font-weight:650;color:var(--accent)}
     .fields,.device-filters,.device-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .fields:has(#conversionModeField[hidden]){grid-template-columns:minmax(0,1fr)}
     .device-pair{grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr)}
     .device-pair>.icon{margin-top:31px;width:32px;height:32px;color:var(--accent);padding:5px;background:var(--mint);border-radius:50%}
     fieldset{border:0;margin:0;padding:0;min-width:0}
-    label{display:block;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink)}
+    label{display:block;margin:0 0 6px;font-size:13px;font-weight:600}
+    .card label{text-transform:none !important}
+    .card label:not(.helper-text):not(.disabled){color:var(--ink) !important;font-size:14px;font-weight:600}
     :is(input,select,textarea,.option-row,button)+label:not(.option-row){margin-top:14px}
     button,select,input,textarea{font:inherit;color:var(--ink);min-width:0;max-width:100%}
     select,input:not([type=checkbox]),textarea{
@@ -394,7 +397,7 @@
             </select>
             <p class="helper-text" id="repairHint" aria-live="polite"></p>
           </div>
-          <div>
+          <div id="conversionModeField">
             <label for="conversionMode">Conversion mode</label>
             <select id="conversionMode" aria-describedby="modeHint">
               <option value="full_swap">Device swap only</option>
@@ -462,7 +465,7 @@
           </div>
         </label>
 
-        <label class="option-row" for="allowClassMismatch">
+        <label class="option-row" id="classMismatchOption" for="allowClassMismatch">
           <div class="option-copy">
             <div class="option-head">
               <input id="allowClassMismatch" aria-describedby="allowClassMismatchHint" class="toggle-switch" type="checkbox" />
@@ -473,21 +476,21 @@
           </div>
         </label>
 
-        <label class="option-row" for="enableTargeting">
+        <label class="option-row" id="advancedOption" for="enableTargeting">
           <div class="option-copy">
             <div class="option-head">
-              <input id="enableTargeting" class="toggle-switch" type="checkbox" />
+              <input id="enableTargeting" aria-describedby="advancedHint" class="toggle-switch" type="checkbox" />
               <span class="toggle-track" aria-hidden="true"></span>
               <span class="option-title">Enable advanced settings</span>
             </div>
-            <div class="option-desc">Map capabilities or limit the conversion to specific Flows and tokens. Leave off for normal runs.</div>
+            <div class="option-desc" id="advancedHint"></div>
           </div>
         </label>
 
-        <div id="targetingPanel" style="display:none">
-          <details class="panel compact">
+        <div id="targetingPanel" hidden>
+          <details class="panel compact" id="capabilityMappingPanel" hidden>
             <summary class="panel-summary">Capability translating/mapping</summary>
-            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Use Standard replace with a mapping mode to translate capabilities, such as <code>button_up</code> to <code>button_1</code>. Remove mappings before using capability targeting.</p>
+            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;">Match an old capability to its equivalent on the new device, such as <code>button_up</code> to <code>button_1</code>.</p>
             <label class="option-row" for="capabilityMappingOnlyUnmatched" style="margin-top:6px">
               <div class="option-copy">
                 <div class="option-head">
@@ -522,30 +525,18 @@
             </div>
           </details>
 
-          <details class="panel compact" id="capabilityTargetingPanel">
+          <details class="panel compact" id="capabilityTargetingPanel" hidden>
             <summary class="panel-summary">Capability targeting</summary>
-            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;" id="capabilityHint">Use Broken variables only to limit repairs to selected capabilities. Leave the selection empty to include all broken variables. Remove any mappings first.</p>
+            <p class="helper-text" style="margin-top:4px; margin-bottom:10px;" id="capabilityHint">Only broken variables supported by the replacement are listed. Leave the selection empty to repair all of them.</p>
             <div id="capabilityTargetingContent" style="margin-top:10px">
-              <label for="capabilitySearch">Find old-device token capabilities</label>
+              <label for="capabilitySearch">Find a broken variable</label>
               <input id="capabilitySearch" aria-describedby="capabilityHint" placeholder="Search capability ID" />
-              <label class="option-row" for="capabilityOnlyBroken" style="margin-top:6px">
-                <div class="option-copy">
-                  <div class="option-head">
-                    <input id="capabilityOnlyBroken" class="toggle-switch" type="checkbox" />
-                    <span class="toggle-track" aria-hidden="true"></span>
-                    <span class="option-title">Show only not working capabilities</span>
-                  </div>
-                </div>
-              </label>
               <div class="multi-actions">
                 <button type="button" id="capabilitySelectAllBtn" class="mini-btn">Select all shown</button>
                 <button type="button" id="capabilityClearBtn" class="mini-btn">Clear all selected</button>
                 <span id="capabilitySelectedCount" class="multi-count">Selected: 0</span>
               </div>
               <div id="capabilitySelect" class="multi-list"></div>
-              <div class="helper-text">
-                Full list shows all capabilities found for the selected old device ID. Enable "Show only not working capabilities" to focus on broken variable-token capabilities. Entries not supported by the selected new device are shown but disabled.
-              </div>
             </div>
           </details>
         </div>
@@ -1162,6 +1153,7 @@
 
     let availableOldCapabilities = [];
     let availableOldCapabilityIds = new Set();
+    let repairableCapabilityIds = new Set();
     let availableNewCapabilities = [];
 
     function updateSelectedCount(selectId) {
@@ -1179,6 +1171,7 @@
     }
 
     function setAllVisibleSelected(selectId, selected) {
+      hideApplyConfirmBox();
       const sel = document.getElementById(selectId);
       const selectedSet = getSelectionSet(selectId);
       if (!sel) return;
@@ -1196,6 +1189,7 @@
     }
 
     function clearSelection(selectId) {
+      hideApplyConfirmBox();
       const selectedSet = getSelectionSet(selectId);
       selectedSet.clear();
       const sel = document.getElementById(selectId);
@@ -1319,35 +1313,45 @@
       detectOldIdExists(Homey);
     }
 
+    function converterOptions() {
+      const repairMode = document.getElementById('repairMode').value;
+      const standard = repairMode === 'standard';
+      const conversionMode = standard ? document.getElementById('conversionMode').value : 'full_swap';
+      const mappingRequired = conversionMode === 'mapped_capabilities_only';
+      return {
+        repairMode, conversionMode, standard, mappingRequired,
+        advanced: mappingRequired || !!document.getElementById('enableTargeting').checked,
+        mapping: conversionMode !== 'full_swap',
+        targeting: repairMode === 'broken',
+        classGuard: repairMode !== 'broken',
+      };
+    }
+
     function converterConfiguration() {
-      const repair = document.getElementById('repairMode').value;
-      const mode = document.getElementById('conversionMode').value;
-      const enabled = document.getElementById('enableTargeting').checked;
-      const pairs = userCapabilityMappings.map(m => [m.oldCap.trim(), m.newCap.trim()]);
-      const targeted = capabilitySelectedIds.size > 0;
+      const { repairMode, conversionMode, advanced, mapping, mappingRequired, targeting, classGuard } = converterOptions();
+      const pairs = mapping ? userCapabilityMappings.map(m => [m.oldCap.trim(), m.newCap.trim()]) : [];
+      const capabilityFilters = targeting ? Array.from(capabilitySelectedIds) : [];
       let error = '';
-      if (!enabled && (flowSelectedIds.size || targeted || pairs.length)) {
+      if (!advanced && (flowSelectedIds.size || capabilityFilters.length || pairs.length)) {
         error = 'Turn advanced settings back on to use or clear your saved selections.';
-      } else if (pairs.length && mode === 'full_swap') {
-        error = 'Choose a conversion mode with mapping or remove the mappings to use Device swap only.';
       } else if (pairs.some(([source, target]) => !source || !target)) {
         error = 'Select both capabilities in each mapping or remove unfinished rows.';
-      } else if (pairs.length && targeted) {
-        error = 'Remove the mappings or clear capability targeting. They cannot be used together.';
-      } else if (pairs.length && repair !== 'standard') {
-        error = 'Choose Standard replace or remove the capability mappings.';
-      } else if (targeted && repair !== 'broken') {
-        error = 'Choose Broken variables only or clear capability targeting.';
-      } else if (mode === 'mapped_capabilities_only' && !pairs.length) {
-        error = 'Mapped capabilities only requires at least one complete mapping. Add one in advanced settings.';
-      } else if ((targeted || pairs.length) && loadedCapabilityPair !== capabilityPair()) {
+      } else if (mappingRequired && !pairs.length) {
+        error = 'Add at least one complete mapping under Capability translating/mapping.';
+      } else if ((capabilityFilters.length || pairs.length) && loadedCapabilityPair !== capabilityPair()) {
         error = 'Wait for capabilities to load for both devices. If needed, choose Refresh devices.';
       } else if (pairs.some(([source, target]) => !availableOldCapabilityIds.has(source) || !availableNewCapabilities.includes(target))) {
         error = 'Update or remove mappings with capabilities missing from the selected devices.';
-      } else if (Array.from(capabilitySelectedIds).some(id => !availableOldCapabilityIds.has(id) || !availableNewCapabilities.includes(id))) {
-        error = 'Clear capability targeting and select capabilities supported by the replacement.';
+      } else if (capabilityFilters.some(id => !repairableCapabilityIds.has(id))) {
+        error = 'Some selected variables can no longer be repaired for these devices. Choose Clear all selected under Capability targeting and review the list.';
       }
-      return { error, capabilityMapping: Object.fromEntries(pairs) };
+      return {
+        error, repairMode, conversionMode, capabilityFilters,
+        flowIds: Array.from(flowSelectedIds),
+        capabilityMapping: Object.fromEntries(pairs),
+        allowClassMismatch: classGuard && !!document.getElementById('allowClassMismatch').checked,
+        allowAmbiguousMerge: !!document.getElementById('allowAmbiguousMerge').checked,
+      };
     }
 
     function updateConfigurationHint() {
@@ -1429,6 +1433,7 @@
         removeBtn.setAttribute('aria-label', 'Remove mapping');
         removeBtn.textContent = '✕';
         removeBtn.addEventListener('click', () => {
+          hideApplyConfirmBox();
           userCapabilityMappings.splice(index, 1);
           renderMappingRows();
           updateConfigurationHint();
@@ -1450,9 +1455,21 @@
     }
 
     function updateTargetingVisibility() {
-      const panel = document.getElementById('targetingPanel');
-      const enabled = !!document.getElementById('enableTargeting').checked;
-      panel.style.display = enabled ? 'block' : 'none';
+      const { standard, advanced, mapping, mappingRequired, targeting, classGuard } = converterOptions();
+      document.getElementById('conversionModeField').hidden = !standard;
+      document.getElementById('classMismatchOption').hidden = !classGuard;
+      document.getElementById('advancedOption').hidden = mappingRequired;
+      document.getElementById('targetingPanel').hidden = !advanced;
+      const mappingPanel = document.getElementById('capabilityMappingPanel');
+      mappingPanel.hidden = !advanced || !mapping;
+      if (mappingRequired) mappingPanel.open = true;
+      document.getElementById('capabilityTargetingPanel').hidden = !advanced || !targeting;
+      document.getElementById('advancedHint').textContent = mapping
+        ? 'Map capabilities or limit the conversion to specific Flows.'
+        : targeting
+          ? 'Limit repairs to specific Flows or capabilities.'
+          : 'Limit repairs to specific Flows.';
+      hideApplyConfirmBox();
       updateConfigurationHint();
     }
 
@@ -1476,11 +1493,22 @@
       });
     }
 
-    function loadConvertibleCapabilities(Homey, q) {
+    function renderRepairableCapabilities() {
+      const search = document.getElementById('capabilitySearch').value.trim().toLowerCase();
+      const items = Array.from(repairableCapabilityIds)
+        .filter(id => id.includes(search))
+        .slice(0, 200)
+        .map(id => ({ id }));
+      populateMultiSelect(document.getElementById('capabilitySelect'), items, capabilitySelectedIds);
+    }
+
+    function loadConvertibleCapabilities(Homey) {
+      const request = ++capabilityRequest;
+      const { advanced, mapping, targeting } = converterOptions();
+      if (!advanced || (!mapping && !targeting)) return;
       const { oldId, newId } = getSelectedIds();
       const oldNorm = normalizeId(oldId);
       const newNorm = normalizeId(newId);
-      const onlyNotWorking = !!document.getElementById('capabilityOnlyBroken').checked;
       const capabilitySel = document.getElementById('capabilitySelect');
       if (!oldNorm || !newNorm || oldNorm === newNorm) {
         capabilitySel.innerHTML = '';
@@ -1488,11 +1516,10 @@
         return;
       }
 
-      const request = ++capabilityRequest;
       const pair = capabilityPair();
       updateConfigurationHint();
-      const qs = `?oldId=${encodeURIComponent(oldNorm)}&newId=${encodeURIComponent(newNorm)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
-      Homey.api('GET', '/capability-list/?' + qs.slice(1), null, function(err, res) {
+      const params = new URLSearchParams({ oldId: oldNorm, newId: newNorm });
+      Homey.api('GET', '/capability-list/?' + params, null, function(err, res) {
         if (request !== capabilityRequest || pair !== capabilityPair()) return;
         if (err) {
           appendLog('Error fetching capabilities: ' + sanitizeErrorText(err && err.message ? err.message : err));
@@ -1501,37 +1528,18 @@
 
         const caps = Array.isArray(res) ? res : (res && res.capabilities) || [];
         loadedCapabilityPair = pair;
-        availableOldCapabilities = caps.map(c => c.id || c.name);
-        const allOldCapabilities = Array.isArray(res && res.oldCapabilities) ? res.oldCapabilities : availableOldCapabilities;
-        availableOldCapabilityIds = new Set(allOldCapabilities);
+        availableOldCapabilities = Array.isArray(res && res.oldCapabilities) ? res.oldCapabilities : caps.map(c => c.id || c.name);
+        availableOldCapabilityIds = new Set(availableOldCapabilities);
         availableNewCapabilities = (res && res.newDeviceCapabilities) || [];
-
-        const allItems = caps.map(c => ({
-          id: c.id,
-          label: c.name || c.id,
-          disabled: c.convertible === false,
-          sourceBroken: c.sourceBroken === true,
-          note: c.convertible === false
-            ? 'Not supported by selected new device'
-            : c.inTokens === false
-              ? 'Not referenced in current flows'
-              : c.sourceBroken === true
-                ? 'Broken token on old device'
-                : '',
-        }));
-
-        const items = onlyNotWorking ? allItems.filter(i => i.sourceBroken) : allItems;
-        populateMultiSelect(capabilitySel, items, capabilitySelectedIds);
-        const unsupportedCount = items.filter(i => i.disabled).length;
-        const selectableCount = items.length - unsupportedCount;
-        appendLog('Capabilities loaded: ' + items.length + ' (selectable: ' + selectableCount + ', unsupported on new device: ' + unsupportedCount + ', view=' + (onlyNotWorking ? 'not-working only' : 'full') + ')');
-        if (!allItems.length) {
-          appendLog('No capabilities were found for the selected old ID.');
-        } else if (!items.length && onlyNotWorking) {
-          appendLog('No not-working capabilities found for the selected old ID.');
+        repairableCapabilityIds = new Set(res?.repairableCapabilities || []);
+        if (mapping) {
+          renderMappingRows();
+          updateConfigurationHint();
+          return;
         }
 
-        renderMappingRows();
+        renderRepairableCapabilities();
+        appendLog('Broken variable capabilities supported by the replacement: ' + repairableCapabilityIds.size);
       });
     }
 
@@ -1588,13 +1596,6 @@
 
     function run(Homey, soft) {
       const { oldId, newId } = getSelectedIds();
-      const allowAmbiguousMerge = !!document.getElementById('allowAmbiguousMerge').checked;
-      const allowClassMismatch = !!document.getElementById('allowClassMismatch').checked;
-      const repairMode = document.getElementById('repairMode').value;
-      const conversionMode = document.getElementById('conversionMode').value;
-      const targetingEnabled = !!document.getElementById('enableTargeting').checked;
-      const flowIds = targetingEnabled ? Array.from(flowSelectedIds) : [];
-      const capabilityFilters = targetingEnabled ? Array.from(capabilitySelectedIds) : [];
       if (!oldId || !newId) {
         appendLog('Please select or enter both device IDs.');
         setRunFeedback('error', 'Run blocked: select both old and new device IDs first.');
@@ -1605,24 +1606,19 @@
         setRunFeedback('error', 'Run blocked: old and new device IDs are identical.');
         return;
       }
-      const { error, capabilityMapping } = converterConfiguration();
+      const { error, ...configuration } = converterConfiguration();
       if (error) {
         setRunFeedback('error', error);
         return;
       }
 
+      const { repairMode, conversionMode, flowIds, capabilityFilters, capabilityMapping, allowClassMismatch } = configuration;
       setRunFeedback('info', (soft ? 'Preview running...' : 'Conversion running...') + ' check the result banner and log for details.');
       appendLog((soft ? 'Previewing' : 'Running') + ` converter old=${oldId} new=${newId} mode=${repairMode} conversionMode=${conversionMode}` + (flowIds.length ? ` scope=${flowIds.length} flow(s)` : '') + (capabilityFilters.length ? ` capabilities=${capabilityFilters.length}` : '') + (Object.keys(capabilityMapping).length ? ` mapped=${Object.keys(capabilityMapping).length}` : '') + (allowClassMismatch ? ' allowClassMismatch=true' : ''));
       Homey.api('POST','/run/', {
         oldIds: [oldId],
         newIds: [newId],
-        flowIds,
-        repairMode,
-        conversionMode,
-        capabilityFilters,
-        capabilityMapping,
-        allowAmbiguousMerge,
-        allowClassMismatch,
+        ...configuration,
         softRun: !!soft,
       }, function(err, res) {
         if (err) {
@@ -3367,17 +3363,11 @@ setSinglePickerOpen(false);
       const enableTargetingEl = document.getElementById('enableTargeting');
       const flowSearchEl = document.getElementById('flowSearch');
       const capabilitySearchEl = document.getElementById('capabilitySearch');
-      const capabilityOnlyBrokenEl = document.getElementById('capabilityOnlyBroken');
       const capabilityMappingOnlyUnmatchedEl = document.getElementById('capabilityMappingOnlyUnmatched');
       const flowScopeSel = document.getElementById('flowScopeSelect');
       const capabilitySel = document.getElementById('capabilitySelect');
       const deletedFinderBox = document.getElementById('deletedFinderBox');
-      function maybeLoadCapabilities() {
-        if (!enableTargetingEl.checked) {
-          return;
-        }
-        loadConvertibleCapabilities(Homey, capabilitySearchEl.value);
-      }
+      document.getElementById('converterSection').addEventListener('input', hideApplyConfirmBox);
       let oldTimer = null, newTimer = null;
       oldSearchEl.addEventListener('focus', () => setDevicePickerOpen('old', true));
       oldSearchEl.addEventListener('click', () => setDevicePickerOpen('old', true));
@@ -3390,12 +3380,12 @@ setSinglePickerOpen(false);
           deletedFinderBox.open = false;
         }
         refreshValidation(Homey);
-        if (enableTargetingEl.checked) {
+        if (converterOptions().advanced) {
           clearTimeout(flowSearchTimer);
           flowSearchTimer = setTimeout(() => loadFlows(Homey, flowSearchEl.value), 250);
         }
         clearTimeout(capabilitySearchTimer);
-        capabilitySearchTimer = setTimeout(() => maybeLoadCapabilities(), 250);
+        capabilitySearchTimer = setTimeout(() => loadConvertibleCapabilities(Homey), 250);
       });
       newSearchEl.addEventListener('focus', () => setDevicePickerOpen('new', true));
       newSearchEl.addEventListener('click', () => setDevicePickerOpen('new', true));
@@ -3407,19 +3397,16 @@ setSinglePickerOpen(false);
       });
       updateTargetingVisibility();
       oldSearchEl.addEventListener('change', () => {
+        hideApplyConfirmBox();
         refreshValidation(Homey);
-        maybeLoadCapabilities();
-        if (enableTargetingEl.checked) loadFlows(Homey, flowSearchEl.value);
+        loadConvertibleCapabilities(Homey);
+        if (converterOptions().advanced) loadFlows(Homey, flowSearchEl.value);
       });
       newSearchEl.addEventListener('change', () => {
+        hideApplyConfirmBox();
         updateIdentityWarning();
-        maybeLoadCapabilities();
-        if (enableTargetingEl.checked) loadFlows(Homey, flowSearchEl.value);
-      });
-      repairModeEl.addEventListener('change', () => {
-        updateModeHint();
-        updateConfigurationHint();
-        maybeLoadCapabilities();
+        loadConvertibleCapabilities(Homey);
+        if (converterOptions().advanced) loadFlows(Homey, flowSearchEl.value);
       });
       function updateModeHint() {
         const repairs = {
@@ -3431,46 +3418,35 @@ setSinglePickerOpen(false);
         const hints = {
           full_swap: 'Keep the original capability IDs.',
           full_swap_with_mapping: 'Keep matching capabilities and translate any others you map in advanced settings.',
-          mapped_capabilities_only: 'Move only the variable tokens you map in advanced settings. Other references stay on the old device.',
+          mapped_capabilities_only: 'Move only the variable tokens you map below. Other references stay on the old device.',
         };
         document.getElementById('modeHint').textContent = hints[conversionModeEl.value];
       }
       updateModeHint();
-      conversionModeEl.addEventListener('change', () => {
+      function updateModes() {
+        const wasHidden = document.getElementById('targetingPanel').hidden;
         updateModeHint();
-        updateConfigurationHint();
-      });
-      enableTargetingEl.addEventListener('change', () => {
         updateTargetingVisibility();
-        if (enableTargetingEl.checked) {
-          loadFlows(Homey, flowSearchEl.value);
-          maybeLoadCapabilities();
-        }
-      });
+        loadConvertibleCapabilities(Homey);
+        if (wasHidden && converterOptions().advanced) loadFlows(Homey, flowSearchEl.value);
+      }
+      repairModeEl.addEventListener('change', updateModes);
+      conversionModeEl.addEventListener('change', updateModes);
+      enableTargetingEl.addEventListener('change', updateModes);
       document.getElementById('addMappingBtn').addEventListener('click', () => {
         userCapabilityMappings.push({ oldCap: '', newCap: '' });
         updateConfigurationHint();
         renderMappingRows();
       });
       flowSearchEl.addEventListener('input', e => {
-        if (!enableTargetingEl.checked) {
+        if (!converterOptions().advanced) {
           return;
         }
         clearTimeout(flowSearchTimer);
         flowSearchTimer = setTimeout(() => loadFlows(Homey, e.target.value), 250);
       });
-      capabilitySearchEl.addEventListener('input', e => {
-        if (!enableTargetingEl.checked) {
-          return;
-        }
-        clearTimeout(capabilitySearchTimer);
-        capabilitySearchTimer = setTimeout(() => maybeLoadCapabilities(), 250);
-      });
-      capabilityOnlyBrokenEl.addEventListener('change', () => {
-        if (!enableTargetingEl.checked) {
-          return;
-        }
-        maybeLoadCapabilities();
+      capabilitySearchEl.addEventListener('input', () => {
+        if (loadedCapabilityPair === capabilityPair()) renderRepairableCapabilities();
       });
       capabilityMappingOnlyUnmatchedEl.addEventListener('change', () => {
         renderMappingRows();
@@ -3531,7 +3507,7 @@ setSinglePickerOpen(false);
             btn.addEventListener('click', function() {
               const input = document.getElementById('oldDeviceSearch');
               input.value = String(o && o.id ? o.id : '');
-              input.dispatchEvent(new Event('input'));
+              input.dispatchEvent(new Event('input', { bubbles: true }));
               input.focus();
             });
 
@@ -3588,6 +3564,7 @@ setSinglePickerOpen(false);
       });
 
       document.getElementById('confirmApplyBtn').addEventListener('click', () => {
+        if (document.getElementById('applyConfirmBox').style.display !== 'block') return;
         hideApplyConfirmBox();
         if (!softRunEl.checked) run(Homey, false);
       });
@@ -3601,9 +3578,9 @@ setSinglePickerOpen(false);
       document.getElementById('refreshBtn').addEventListener('click', () => {
         loadDevices(Homey, oldSearchEl.value, 'old');
         loadDevices(Homey, newSearchEl.value, 'new');
-        if (enableTargetingEl.checked) {
+        if (converterOptions().advanced) {
           loadFlows(Homey, flowSearchEl.value);
-          loadConvertibleCapabilities(Homey, capabilitySearchEl.value);
+          loadConvertibleCapabilities(Homey);
         }
       });
       document.getElementById('copyLogBtn').addEventListener('click', () => {

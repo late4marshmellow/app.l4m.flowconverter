@@ -559,7 +559,8 @@ module.exports = {
           }
         }
 
-        let capabilities = Array.from(out).sort((a, b) => a.localeCompare(b));
+        const oldCapabilities = Array.from(out).sort((a, b) => a.localeCompare(b));
+        let capabilities = oldCapabilities;
         if (q) {
           capabilities = capabilities.filter(c => c.toLowerCase().includes(q));
         }
@@ -577,7 +578,8 @@ module.exports = {
             };
           }),
           newDeviceCapabilities: Array.from(newCaps).sort((a, b) => a.localeCompare(b)),
-          oldCapabilities: Array.from(out).sort((a, b) => a.localeCompare(b)),
+          oldCapabilities,
+          repairableCapabilities: oldCapabilities.filter(id => tokenMeta.get(id)?.sourceBroken && newCaps.has(id)),
         };
       });
 

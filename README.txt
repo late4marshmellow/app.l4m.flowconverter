@@ -1,3 +1,3 @@
-Flow Converter⁺ helps you keep your automations working when you replace or re-pair devices. Back up one device or several at once, then use guided recovery to restore supported settings and reconnect references in your existing Flows and Advanced Flows.
+When you replace a motion sensor, the Flow that turns on your hallway lights may still point to the old one. Flow Converter⁺ lets you preview the changes and reconnect the affected Flows and Advanced Flows to the new sensor in one go.
 
-Use the Converter to move Flow references to a replacement device. Preview the changes before applying them, and map capabilities when the replacement uses different controls. Physical Z-Wave inclusion and security prompts are untested. Feedback on Z-Wave recovery is welcome.
+If you plan to re-pair a device, you can back it up first and restore its supported settings afterward.
